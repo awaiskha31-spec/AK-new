@@ -1,0 +1,920 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Core Authentication & Membership Helpers ---
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() > 3 &&
+        request.auth.token.email.size() <= 160;
+    }
+
+    function isDefaultAdminEmail() {
+      return hasVerifiedEmail() &&
+        request.auth.token.email.lower() == 'awaiskha31@gmail.com';
+    }
+
+    function workspaceExists(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    function workspaceDoc(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isSignedIn() && (
+        isDefaultAdminEmail() ||
+        (workspaceExists(workspaceId) && workspaceDoc(workspaceId).data.ownerUid == request.auth.uid)
+      );
+    }
+
+    function isActiveMember(workspaceId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.active == true;
+    }
+
+    function isActiveInvite(workspaceId) {
+      return hasVerifiedEmail() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(request.auth.token.email.lower())) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)/invites/$(request.auth.token.email.lower())).data.active == true;
+    }
+
+    function isMemberDeactivated(workspaceId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.active == false;
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return isWorkspaceOwner(workspaceId) ||
+        (!isMemberDeactivated(workspaceId) && (isActiveMember(workspaceId) || isActiveInvite(workspaceId)));
+    }
+
+    // --- Field Validation Helpers ---
+
+    function optStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function reqStr(data, field, minLen, maxLen) {
+      return (field in data) &&
+        data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen;
+    }
+
+    function reqInt(data, field, minVal, maxVal) {
+      return (field in data) &&
+        data[field] is int &&
+        data[field] >= minVal &&
+        data[field] <= maxVal;
+    }
+
+    function optInt(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function optNum(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function optBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function validThumb(data, field) {
+      return !(field in data) || (data[field] is string && data[field].size() <= 220000);
+    }
+
+    function validSyncMetaCreate(data) {
+      return reqStr(data, 'updatedByDeviceId', 1, 100) &&
+        reqStr(data, 'updatedByUid', 1, 128) &&
+        data.updatedByUid == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function validSyncMetaUpdate(data, existing) {
+      return reqStr(data, 'updatedByDeviceId', 1, 100) &&
+        reqStr(data, 'updatedByUid', 1, 128) &&
+        data.updatedByUid == request.auth.uid &&
+        data.createdAt == existing.createdAt &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    // --- Workspace Root ---
+
+    function validWorkspaceKeys(data) {
+      return data.keys().hasOnly([
+        'name', 'ownerUid', 'ownerEmail', 'maxDevices', 'initialized', 'createdAt', 'updatedAt'
+      ]);
+    }
+
+    function validWorkspaceFields(data) {
+      return reqStr(data, 'name', 2, 120) &&
+        reqStr(data, 'ownerUid', 1, 128) &&
+        reqStr(data, 'ownerEmail', 0, 160) &&
+        reqInt(data, 'maxDevices', 5, 25) &&
+        data.initialized is bool;
+    }
+
+    match /workspaces/{workspaceId} {
+      allow list: if false;
+      allow get: if isWorkspaceMember(workspaceId) ||
+        (workspaceId == 'ak_motors_main' && isSignedIn() && resource == null);
+
+      allow create: if isSignedIn() &&
+        workspaceId == 'ak_motors_main' &&
+        !workspaceExists(workspaceId) &&
+        validWorkspaceKeys(request.resource.data) &&
+        validWorkspaceFields(request.resource.data) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.createdAt <= request.time &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedAt <= request.time;
+
+      allow update: if isWorkspaceOwner(workspaceId) &&
+        validWorkspaceKeys(request.resource.data) &&
+        validWorkspaceFields(request.resource.data) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedAt <= request.time;
+
+      allow delete: if false;
+
+      // --- 1. Authorized Devices (5+ Simultaneous Phones) ---
+      match /devices/{deviceId} {
+        function validDeviceKeys(data) {
+          return data.keys().hasOnly([
+            'deviceId', 'deviceName', 'ownerUid', 'email', 'appVersion',
+            'authorized', 'platform', 'lastSeenAt', 'createdAt', 'updatedAt'
+          ]);
+        }
+        function validDeviceFields(data) {
+          return reqStr(data, 'deviceId', 4, 100) &&
+            data.deviceId == deviceId &&
+            reqStr(data, 'deviceName', 1, 120) &&
+            reqStr(data, 'ownerUid', 1, 128) &&
+            reqStr(data, 'email', 0, 160) &&
+            reqStr(data, 'appVersion', 1, 32) &&
+            data.authorized is bool &&
+            reqStr(data, 'platform', 1, 32) &&
+            data.lastSeenAt is timestamp &&
+            data.lastSeenAt <= request.time;
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) &&
+          validDeviceKeys(request.resource.data) &&
+          validDeviceFields(request.resource.data) &&
+          request.resource.data.ownerUid == request.auth.uid &&
+          request.resource.data.authorized == true &&
+          request.resource.data.createdAt is timestamp &&
+          request.resource.data.createdAt <= request.time &&
+          request.resource.data.updatedAt is timestamp &&
+          request.resource.data.updatedAt <= request.time;
+        allow update: if isWorkspaceMember(workspaceId) &&
+          validDeviceKeys(request.resource.data) &&
+          validDeviceFields(request.resource.data) &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt is timestamp &&
+          request.resource.data.updatedAt <= request.time &&
+          (
+            isWorkspaceOwner(workspaceId) ||
+            (
+              request.resource.data.ownerUid == request.auth.uid &&
+              resource.data.ownerUid == request.auth.uid &&
+              request.resource.data.authorized == resource.data.authorized
+            )
+          );
+        allow delete: if isWorkspaceOwner(workspaceId);
+      }
+
+      // --- 2. Staff Email Invites ---
+      match /invites/{emailKey} {
+        function validInviteKeys(data) {
+          return data.keys().hasOnly([
+            'email', 'displayName', 'role', 'invitedByUid', 'active', 'createdAt', 'updatedAt'
+          ]);
+        }
+        function validInviteFields(data) {
+          return reqStr(data, 'email', 4, 160) &&
+            data.email.lower() == emailKey &&
+            reqStr(data, 'displayName', 1, 100) &&
+            (data.role == 'ADMIN' || data.role == 'STAFF') &&
+            reqStr(data, 'invitedByUid', 1, 128) &&
+            data.active is bool;
+        }
+
+        allow get: if isWorkspaceOwner(workspaceId) ||
+          (hasVerifiedEmail() && request.auth.token.email.lower() == emailKey);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceOwner(workspaceId) &&
+          validInviteKeys(request.resource.data) &&
+          validInviteFields(request.resource.data) &&
+          request.resource.data.invitedByUid == request.auth.uid &&
+          request.resource.data.createdAt is timestamp &&
+          request.resource.data.createdAt <= request.time &&
+          request.resource.data.updatedAt is timestamp &&
+          request.resource.data.updatedAt <= request.time;
+        allow update: if isWorkspaceOwner(workspaceId) &&
+          validInviteKeys(request.resource.data) &&
+          validInviteFields(request.resource.data) &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt is timestamp &&
+          request.resource.data.updatedAt <= request.time;
+        allow delete: if isWorkspaceOwner(workspaceId);
+      }
+
+      // --- 3. Active Members ---
+      match /members/{memberUid} {
+        function validMemberKeys(data) {
+          return data.keys().hasOnly([
+            'uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'
+          ]);
+        }
+        function validMemberFields(data) {
+          return reqStr(data, 'uid', 1, 128) &&
+            data.uid == memberUid &&
+            reqStr(data, 'email', 0, 160) &&
+            reqStr(data, 'displayName', 1, 100) &&
+            (data.role == 'ADMIN' || data.role == 'STAFF') &&
+            data.active is bool;
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if (
+            isWorkspaceOwner(workspaceId) ||
+            (request.auth.uid == memberUid && isActiveInvite(workspaceId) && request.resource.data.role == 'STAFF' && request.resource.data.active == true)
+          ) &&
+          validMemberKeys(request.resource.data) &&
+          validMemberFields(request.resource.data) &&
+          request.resource.data.createdAt is timestamp &&
+          request.resource.data.createdAt <= request.time &&
+          request.resource.data.updatedAt is timestamp &&
+          request.resource.data.updatedAt <= request.time;
+        allow update: if isWorkspaceOwner(workspaceId) &&
+          validMemberKeys(request.resource.data) &&
+          validMemberFields(request.resource.data) &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt is timestamp &&
+          request.resource.data.updatedAt <= request.time;
+        allow delete: if isWorkspaceOwner(workspaceId);
+      }
+
+      // --- 4. Vehicles ---
+      match /vehicles/{vehicleId} {
+        function validVehicle(data) {
+          return data.keys().hasOnly([
+            'registrationNumber', 'make', 'model', 'variant', 'manufacturingYear', 'registrationYear',
+            'fuelType', 'transmission', 'ownership', 'engineNumber', 'chassisNumber', 'rcAvailable',
+            'purchaseDate', 'purchaseAmount', 'sellerName', 'sellerMobile', 'vehicleLocation',
+            'vehicleCondition', 'arrivalDate', 'expectedDeliveryDate', 'repairStatus', 'notes',
+            'mainPhotoUri', 'photoThumbnailB64', 'archived', 'clientCreatedAt', 'clientUpdatedAt',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'registrationNumber', 1, 40) &&
+          reqStr(data, 'make', 1, 80) &&
+          reqStr(data, 'model', 1, 100) &&
+          optStr(data, 'variant', 100) &&
+          optInt(data, 'manufacturingYear', 1950, 2100) &&
+          optInt(data, 'registrationYear', 1950, 2100) &&
+          optStr(data, 'fuelType', 40) &&
+          optStr(data, 'transmission', 40) &&
+          optStr(data, 'ownership', 40) &&
+          optStr(data, 'engineNumber', 60) &&
+          optStr(data, 'chassisNumber', 60) &&
+          optBool(data, 'rcAvailable') &&
+          optStr(data, 'purchaseDate', 60) &&
+          optNum(data, 'purchaseAmount', 0, 1000000000) &&
+          optStr(data, 'sellerName', 120) &&
+          optStr(data, 'sellerMobile', 40) &&
+          optStr(data, 'vehicleLocation', 140) &&
+          optStr(data, 'vehicleCondition', 60) &&
+          optStr(data, 'arrivalDate', 60) &&
+          optStr(data, 'expectedDeliveryDate', 60) &&
+          optStr(data, 'repairStatus', 60) &&
+          optStr(data, 'notes', 4000) &&
+          optStr(data, 'mainPhotoUri', 500) &&
+          validThumb(data, 'photoThumbnailB64') &&
+          (data.archived is bool) &&
+          reqInt(data, 'clientCreatedAt', 0, 9999999999999) &&
+          reqInt(data, 'clientUpdatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validVehicle(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validVehicle(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 5. Vehicle Photos ---
+      match /vehicle_photos/{photoId} {
+        function validPhoto(data) {
+          return data.keys().hasOnly([
+            'vehicleId', 'category', 'photoUri', 'photoThumbnailB64', 'caption', 'uploadedAt',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          reqStr(data, 'category', 1, 80) &&
+          reqStr(data, 'photoUri', 0, 500) &&
+          validThumb(data, 'photoThumbnailB64') &&
+          optStr(data, 'caption', 300) &&
+          reqInt(data, 'uploadedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validPhoto(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validPhoto(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 6. OEM Parts ---
+      match /oem_parts/{partId} {
+        function validOemPart(data) {
+          return data.keys().hasOnly([
+            'vehicleMake', 'vehicleModel', 'variant', 'partName', 'oemPartNumber', 'alternatePartNumber',
+            'category', 'defaultPurchasePrice', 'defaultSellingPrice', 'preferredSupplier', 'remarks',
+            'imageUri', 'photoThumbnailB64', 'stockQuantity', 'rackLocation', 'clientUpdatedAt',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'vehicleMake', 0, 100) &&
+          reqStr(data, 'vehicleModel', 0, 100) &&
+          optStr(data, 'variant', 100) &&
+          reqStr(data, 'partName', 1, 200) &&
+          reqStr(data, 'oemPartNumber', 0, 100) &&
+          optStr(data, 'alternatePartNumber', 100) &&
+          reqStr(data, 'category', 0, 100) &&
+          optNum(data, 'defaultPurchasePrice', 0, 100000000) &&
+          optNum(data, 'defaultSellingPrice', 0, 100000000) &&
+          optStr(data, 'preferredSupplier', 120) &&
+          optStr(data, 'remarks', 1000) &&
+          optStr(data, 'imageUri', 500) &&
+          validThumb(data, 'photoThumbnailB64') &&
+          optInt(data, 'stockQuantity', 0, 1000000) &&
+          optStr(data, 'rackLocation', 100) &&
+          reqInt(data, 'clientUpdatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validOemPart(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validOemPart(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 7. Estimates ---
+      match /estimates/{estimateId} {
+        function validEstimate(data) {
+          return data.keys().hasOnly([
+            'estimateNumber', 'vehicleId', 'registrationNumber', 'makeAndModel', 'variant',
+            'customerName', 'customerMobile', 'estimateDate', 'estimateStatus',
+            'labourCharges', 'dentingCharges', 'paintingCharges', 'mechanicalCharges', 'otherCharges', 'discount',
+            'internalRemarks', 'clientCreatedAt', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'estimateNumber', 1, 100) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          reqStr(data, 'registrationNumber', 1, 40) &&
+          reqStr(data, 'makeAndModel', 0, 140) &&
+          optStr(data, 'variant', 100) &&
+          optStr(data, 'customerName', 120) &&
+          optStr(data, 'customerMobile', 40) &&
+          optStr(data, 'estimateDate', 60) &&
+          reqStr(data, 'estimateStatus', 1, 40) &&
+          optNum(data, 'labourCharges', 0, 100000000) &&
+          optNum(data, 'dentingCharges', 0, 100000000) &&
+          optNum(data, 'paintingCharges', 0, 100000000) &&
+          optNum(data, 'mechanicalCharges', 0, 100000000) &&
+          optNum(data, 'otherCharges', 0, 100000000) &&
+          optNum(data, 'discount', 0, 100000000) &&
+          optStr(data, 'internalRemarks', 4000) &&
+          reqInt(data, 'clientCreatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validEstimate(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validEstimate(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 8. Estimate Items ---
+      match /estimate_items/{itemId} {
+        function validEstimateItem(data) {
+          return data.keys().hasOnly([
+            'estimateId', 'vehicleId', 'partName', 'oemNumber', 'quantity',
+            'purchasePrice', 'sellingPrice', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'estimateId', 1, 120) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          reqStr(data, 'partName', 1, 200) &&
+          optStr(data, 'oemNumber', 100) &&
+          reqInt(data, 'quantity', 1, 100000) &&
+          optNum(data, 'purchasePrice', 0, 100000000) &&
+          optNum(data, 'sellingPrice', 0, 100000000);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validEstimateItem(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validEstimateItem(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 9. Vehicle Part Requirements ---
+      match /vehicle_part_requirements/{reqId} {
+        function validRequirement(data) {
+          return data.keys().hasOnly([
+            'vehicleId', 'registrationNumber', 'makeAndModel', 'estimateNumber', 'partName', 'oemNumber',
+            'requiredQuantity', 'orderedQuantity', 'receivedQuantity', 'installedQuantity', 'returnedQuantity',
+            'purchasePrice', 'sellingPrice', 'preferredSupplier', 'priority', 'status', 'requirementDate',
+            'notes', 'clientCreatedAt', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          reqStr(data, 'registrationNumber', 1, 40) &&
+          optStr(data, 'makeAndModel', 140) &&
+          optStr(data, 'estimateNumber', 100) &&
+          reqStr(data, 'partName', 1, 200) &&
+          optStr(data, 'oemNumber', 100) &&
+          reqInt(data, 'requiredQuantity', 1, 100000) &&
+          optInt(data, 'orderedQuantity', 0, 100000) &&
+          optInt(data, 'receivedQuantity', 0, 100000) &&
+          optInt(data, 'installedQuantity', 0, 100000) &&
+          optInt(data, 'returnedQuantity', 0, 100000) &&
+          optNum(data, 'purchasePrice', 0, 100000000) &&
+          optNum(data, 'sellingPrice', 0, 100000000) &&
+          optStr(data, 'preferredSupplier', 120) &&
+          reqStr(data, 'priority', 1, 40) &&
+          reqStr(data, 'status', 1, 40) &&
+          optStr(data, 'requirementDate', 60) &&
+          optStr(data, 'notes', 2000) &&
+          reqInt(data, 'clientCreatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validRequirement(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validRequirement(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 10. Part Receiving Logs ---
+      match /part_receiving_logs/{logId} {
+        function validReceivingLog(data) {
+          return data.keys().hasOnly([
+            'requirementId', 'vehicleId', 'registrationNumber', 'partName', 'oemNumber', 'supplier',
+            'invoiceNumber', 'invoiceDate', 'actualReceivedDate', 'receivedQuantity', 'purchasePrice',
+            'partCondition', 'receivedBy', 'remarks', 'photoUri', 'photoThumbnailB64',
+            'clientCreatedAt', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqInt(data, 'requirementId', 0, 9223372036854775807) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          optStr(data, 'registrationNumber', 40) &&
+          reqStr(data, 'partName', 1, 200) &&
+          optStr(data, 'oemNumber', 100) &&
+          reqStr(data, 'supplier', 0, 120) &&
+          optStr(data, 'invoiceNumber', 100) &&
+          optStr(data, 'invoiceDate', 60) &&
+          optStr(data, 'actualReceivedDate', 60) &&
+          reqInt(data, 'receivedQuantity', 1, 100000) &&
+          optNum(data, 'purchasePrice', 0, 100000000) &&
+          optStr(data, 'partCondition', 60) &&
+          optStr(data, 'receivedBy', 120) &&
+          optStr(data, 'remarks', 1000) &&
+          optStr(data, 'photoUri', 500) &&
+          validThumb(data, 'photoThumbnailB64') &&
+          reqInt(data, 'clientCreatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validReceivingLog(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validReceivingLog(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 11. Suppliers ---
+      match /suppliers/{supplierId} {
+        function validSupplier(data) {
+          return data.keys().hasOnly([
+            'name', 'contactPerson', 'mobileNumber', 'whatsAppNumber', 'address', 'gstNumber',
+            'email', 'partsSupplied', 'rating', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'name', 1, 140) &&
+          optStr(data, 'contactPerson', 120) &&
+          reqStr(data, 'mobileNumber', 0, 40) &&
+          optStr(data, 'whatsAppNumber', 40) &&
+          optStr(data, 'address', 300) &&
+          optStr(data, 'gstNumber', 40) &&
+          optStr(data, 'email', 160) &&
+          optStr(data, 'partsSupplied', 300) &&
+          optNum(data, 'rating', 0, 5);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validSupplier(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validSupplier(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 12. Purchase Orders ---
+      match /purchase_orders/{poId} {
+        function validPo(data) {
+          return data.keys().hasOnly([
+            'poNumber', 'supplierId', 'supplierName', 'orderDate', 'expectedDeliveryDate',
+            'totalAmount', 'status', 'invoiceNumber', 'paymentStatus', 'notes',
+            'clientCreatedAt', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'poNumber', 1, 100) &&
+          optInt(data, 'supplierId', 0, 9223372036854775807) &&
+          reqStr(data, 'supplierName', 1, 140) &&
+          reqStr(data, 'orderDate', 1, 60) &&
+          optStr(data, 'expectedDeliveryDate', 60) &&
+          optNum(data, 'totalAmount', 0, 1000000000) &&
+          reqStr(data, 'status', 1, 40) &&
+          optStr(data, 'invoiceNumber', 100) &&
+          optStr(data, 'paymentStatus', 40) &&
+          optStr(data, 'notes', 2000) &&
+          reqInt(data, 'clientCreatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validPo(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validPo(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 13. Purchase Order Items ---
+      match /purchase_order_items/{poItemId} {
+        function validPoItem(data) {
+          return data.keys().hasOnly([
+            'poId', 'vehicleId', 'vehicleNumber', 'makeAndModel', 'partName', 'oemNumber',
+            'quantity', 'receivedQuantity', 'purchasePrice',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'poId', 1, 120) &&
+          reqStr(data, 'vehicleId', 0, 100) &&
+          optStr(data, 'vehicleNumber', 40) &&
+          optStr(data, 'makeAndModel', 140) &&
+          reqStr(data, 'partName', 1, 200) &&
+          optStr(data, 'oemNumber', 100) &&
+          reqInt(data, 'quantity', 1, 100000) &&
+          optInt(data, 'receivedQuantity', 0, 100000) &&
+          optNum(data, 'purchasePrice', 0, 100000000);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validPoItem(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validPoItem(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 14. Expenses ---
+      match /expenses/{expenseId} {
+        function validExpense(data) {
+          return data.keys().hasOnly([
+            'vehicleId', 'vehicleRegistration', 'title', 'category', 'amount', 'date',
+            'paymentMode', 'remarks', 'receiptPhotoUri', 'photoThumbnailB64',
+            'clientCreatedAt', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          optStr(data, 'vehicleId', 100) &&
+          optStr(data, 'vehicleRegistration', 40) &&
+          reqStr(data, 'title', 1, 200) &&
+          reqStr(data, 'category', 1, 80) &&
+          optNum(data, 'amount', 0, 1000000000) &&
+          reqStr(data, 'date', 1, 60) &&
+          optStr(data, 'paymentMode', 40) &&
+          optStr(data, 'remarks', 1500) &&
+          optStr(data, 'receiptPhotoUri', 500) &&
+          validThumb(data, 'photoThumbnailB64') &&
+          reqInt(data, 'clientCreatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validExpense(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validExpense(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 15. Customer Payments ---
+      match /customer_payments/{paymentId} {
+        function validPayment(data) {
+          return data.keys().hasOnly([
+            'vehicleId', 'vehicleRegistration', 'amount', 'date', 'paymentMode', 'receiptNumber',
+            'notes', 'clientCreatedAt', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          optStr(data, 'vehicleRegistration', 40) &&
+          optNum(data, 'amount', 0, 1000000000) &&
+          reqStr(data, 'date', 1, 60) &&
+          optStr(data, 'paymentMode', 40) &&
+          optStr(data, 'receiptNumber', 100) &&
+          optStr(data, 'notes', 1500) &&
+          reqInt(data, 'clientCreatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validPayment(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validPayment(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 16. Part Returns ---
+      match /part_returns/{returnId} {
+        function validReturn(data) {
+          return data.keys().hasOnly([
+            'requirementId', 'vehicleId', 'partName', 'oemNumber', 'supplier', 'returnQuantity',
+            'returnDate', 'reason', 'refundAmount', 'replacementDetails', 'remarks',
+            'clientCreatedAt', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqInt(data, 'requirementId', 0, 9223372036854775807) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          reqStr(data, 'partName', 1, 200) &&
+          optStr(data, 'oemNumber', 100) &&
+          optStr(data, 'supplier', 120) &&
+          reqInt(data, 'returnQuantity', 1, 100000) &&
+          reqStr(data, 'returnDate', 1, 60) &&
+          optStr(data, 'reason', 120) &&
+          optNum(data, 'refundAmount', 0, 100000000) &&
+          optStr(data, 'replacementDetails', 500) &&
+          optStr(data, 'remarks', 1000) &&
+          reqInt(data, 'clientCreatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validReturn(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validReturn(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 17. Uploaded Parts Batches ---
+      match /uploaded_parts_batches/{batchId} {
+        function validBatch(data) {
+          return data.keys().hasOnly([
+            'estimateId', 'vehicleId', 'fileName', 'fileFormat', 'itemCount', 'uploadedAt',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'estimateId', 1, 120) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          reqStr(data, 'fileName', 1, 200) &&
+          reqStr(data, 'fileFormat', 1, 40) &&
+          optInt(data, 'itemCount', 0, 100000) &&
+          reqInt(data, 'uploadedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validBatch(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validBatch(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 18. Uploaded Parts Entries ---
+      match /uploaded_parts_entries/{entryId} {
+        function validEntry(data) {
+          return data.keys().hasOnly([
+            'batchId', 'estimateId', 'partName', 'oemNumber', 'quantity', 'rate',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqInt(data, 'batchId', 0, 9223372036854775807) &&
+          reqStr(data, 'estimateId', 1, 120) &&
+          reqStr(data, 'partName', 1, 200) &&
+          optStr(data, 'oemNumber', 100) &&
+          reqInt(data, 'quantity', 1, 100000) &&
+          optNum(data, 'rate', 0, 100000000);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validEntry(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validEntry(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 19. Physical Inventory ---
+      match /physical_inventory/{itemId} {
+        function validInv(data) {
+          return data.keys().hasOnly([
+            'companyMake', 'vehicleModel', 'partName', 'oemPartNumber', 'price', 'stockQuantity',
+            'minStockAlert', 'location', 'photoUri', 'photoThumbnailB64', 'notes', 'clientUpdatedAt',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'companyMake', 0, 100) &&
+          reqStr(data, 'vehicleModel', 0, 100) &&
+          reqStr(data, 'partName', 1, 200) &&
+          optStr(data, 'oemPartNumber', 100) &&
+          optNum(data, 'price', 0, 100000000) &&
+          reqInt(data, 'stockQuantity', 0, 1000000) &&
+          optInt(data, 'minStockAlert', 0, 100000) &&
+          optStr(data, 'location', 120) &&
+          optStr(data, 'photoUri', 500) &&
+          validThumb(data, 'photoThumbnailB64') &&
+          optStr(data, 'notes', 1000) &&
+          reqInt(data, 'clientUpdatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validInv(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validInv(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 20. Recently Deleted Vehicles ---
+      match /deleted_vehicles/{archiveId} {
+        function validDeletedVehicle(data) {
+          return data.keys().hasOnly([
+            'vehicleId', 'registrationNumber', 'make', 'model', 'variant', 'manufacturingYear', 'registrationYear',
+            'fuelType', 'transmission', 'ownership', 'engineNumber', 'chassisNumber', 'rcAvailable',
+            'purchaseDate', 'purchaseAmount', 'sellerName', 'sellerMobile', 'vehicleLocation',
+            'vehicleCondition', 'arrivalDate', 'expectedDeliveryDate', 'repairStatus', 'notes',
+            'mainPhotoUri', 'photoThumbnailB64', 'deletedAt',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          reqStr(data, 'registrationNumber', 1, 40) &&
+          reqStr(data, 'make', 0, 80) &&
+          reqStr(data, 'model', 0, 100) &&
+          optStr(data, 'variant', 100) &&
+          optInt(data, 'manufacturingYear', 1950, 2100) &&
+          optInt(data, 'registrationYear', 1950, 2100) &&
+          optStr(data, 'fuelType', 40) &&
+          optStr(data, 'transmission', 40) &&
+          optStr(data, 'ownership', 40) &&
+          optStr(data, 'engineNumber', 60) &&
+          optStr(data, 'chassisNumber', 60) &&
+          optBool(data, 'rcAvailable') &&
+          optStr(data, 'purchaseDate', 60) &&
+          optNum(data, 'purchaseAmount', 0, 1000000000) &&
+          optStr(data, 'sellerName', 120) &&
+          optStr(data, 'sellerMobile', 40) &&
+          optStr(data, 'vehicleLocation', 140) &&
+          optStr(data, 'vehicleCondition', 60) &&
+          optStr(data, 'arrivalDate', 60) &&
+          optStr(data, 'expectedDeliveryDate', 60) &&
+          optStr(data, 'repairStatus', 60) &&
+          optStr(data, 'notes', 4000) &&
+          optStr(data, 'mainPhotoUri', 500) &&
+          validThumb(data, 'photoThumbnailB64') &&
+          reqInt(data, 'deletedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validDeletedVehicle(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validDeletedVehicle(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 21. Recently Deleted Parts ---
+      match /deleted_parts/{archiveId} {
+        function validDeletedPart(data) {
+          return data.keys().hasOnly([
+            'sourceType', 'companyMake', 'vehicleModel', 'vehicleId', 'registrationNumber', 'estimateNumber',
+            'partName', 'oemPartNumber', 'category', 'quantity', 'purchasePrice', 'sellingPrice',
+            'location', 'supplier', 'photoUri', 'photoThumbnailB64', 'notes', 'deletedAt',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'sourceType', 1, 40) &&
+          optStr(data, 'companyMake', 100) &&
+          optStr(data, 'vehicleModel', 100) &&
+          optStr(data, 'vehicleId', 100) &&
+          optStr(data, 'registrationNumber', 40) &&
+          optStr(data, 'estimateNumber', 100) &&
+          reqStr(data, 'partName', 1, 200) &&
+          optStr(data, 'oemPartNumber', 100) &&
+          optStr(data, 'category', 80) &&
+          optInt(data, 'quantity', 0, 100000) &&
+          optNum(data, 'purchasePrice', 0, 100000000) &&
+          optNum(data, 'sellingPrice', 0, 100000000) &&
+          optStr(data, 'location', 120) &&
+          optStr(data, 'supplier', 120) &&
+          optStr(data, 'photoUri', 500) &&
+          validThumb(data, 'photoThumbnailB64') &&
+          optStr(data, 'notes', 2000) &&
+          reqInt(data, 'deletedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validDeletedPart(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validDeletedPart(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 22. Recently Deleted Estimates ---
+      match /deleted_estimates/{archiveId} {
+        function validDeletedEst(data) {
+          return data.keys().hasOnly([
+            'estimateId', 'estimateNumber', 'vehicleId', 'registrationNumber', 'makeAndModel', 'variant',
+            'customerName', 'customerMobile', 'estimateDate', 'estimateStatus',
+            'labourCharges', 'dentingCharges', 'paintingCharges', 'mechanicalCharges', 'otherCharges', 'discount',
+            'internalRemarks', 'originalCreatedAt', 'itemsJson', 'itemsCount', 'grandTotal', 'deletedAt',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'estimateId', 1, 120) &&
+          reqStr(data, 'estimateNumber', 1, 100) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          optStr(data, 'registrationNumber', 40) &&
+          optStr(data, 'makeAndModel', 140) &&
+          optStr(data, 'variant', 100) &&
+          optStr(data, 'customerName', 120) &&
+          optStr(data, 'customerMobile', 40) &&
+          optStr(data, 'estimateDate', 60) &&
+          optStr(data, 'estimateStatus', 40) &&
+          optNum(data, 'labourCharges', 0, 100000000) &&
+          optNum(data, 'dentingCharges', 0, 100000000) &&
+          optNum(data, 'paintingCharges', 0, 100000000) &&
+          optNum(data, 'mechanicalCharges', 0, 100000000) &&
+          optNum(data, 'otherCharges', 0, 100000000) &&
+          optNum(data, 'discount', 0, 100000000) &&
+          optStr(data, 'internalRemarks', 4000) &&
+          optInt(data, 'originalCreatedAt', 0, 9999999999999) &&
+          optStr(data, 'itemsJson', 150000) &&
+          optInt(data, 'itemsCount', 0, 10000) &&
+          optNum(data, 'grandTotal', 0, 1000000000) &&
+          reqInt(data, 'deletedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validDeletedEst(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validDeletedEst(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 23. Vehicle Documents Vault ---
+      match /vehicle_documents/{docId} {
+        function validVehicleDoc(data) {
+          return data.keys().hasOnly([
+            'vehicleId', 'registrationNumber', 'category', 'title', 'documentNumber',
+            'fileUri', 'fileThumbnailB64', 'mimeType', 'fileName', 'watermarked',
+            'notes', 'uploadedAt', 'clientUpdatedAt',
+            'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          optStr(data, 'registrationNumber', 40) &&
+          reqStr(data, 'category', 1, 80) &&
+          reqStr(data, 'title', 1, 160) &&
+          optStr(data, 'documentNumber', 80) &&
+          reqStr(data, 'fileUri', 0, 500) &&
+          validThumb(data, 'fileThumbnailB64') &&
+          optStr(data, 'mimeType', 100) &&
+          optStr(data, 'fileName', 200) &&
+          optBool(data, 'watermarked') &&
+          optStr(data, 'notes', 1000) &&
+          reqInt(data, 'uploadedAt', 0, 9999999999999) &&
+          reqInt(data, 'clientUpdatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validVehicleDoc(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validVehicleDoc(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+
+      // --- 24. Used Car Parts ---
+      match /used_car_parts/{partId} {
+        function validUsedPart(data) {
+          return data.keys().hasOnly([
+            'vehicleId', 'registrationNumber', 'makeAndModel', 'partName', 'partCode',
+            'status', 'conditionGrade', 'photoUri', 'photoThumbnailB64', 'vendorName', 'vendorMobile',
+            'agreedPrice', 'estimatedNewPrice', 'receivedDate', 'notes',
+            'clientCreatedAt', 'clientUpdatedAt', 'updatedByDeviceId', 'updatedByUid', 'createdAt', 'updatedAt'
+          ]) &&
+          reqStr(data, 'vehicleId', 1, 100) &&
+          optStr(data, 'registrationNumber', 40) &&
+          optStr(data, 'makeAndModel', 140) &&
+          reqStr(data, 'partName', 1, 200) &&
+          optStr(data, 'partCode', 100) &&
+          reqStr(data, 'status', 1, 40) &&
+          optStr(data, 'conditionGrade', 80) &&
+          optStr(data, 'photoUri', 500) &&
+          validThumb(data, 'photoThumbnailB64') &&
+          optStr(data, 'vendorName', 120) &&
+          optStr(data, 'vendorMobile', 40) &&
+          optNum(data, 'agreedPrice', 0, 100000000) &&
+          optNum(data, 'estimatedNewPrice', 0, 100000000) &&
+          optStr(data, 'receivedDate', 60) &&
+          optStr(data, 'notes', 2000) &&
+          reqInt(data, 'clientCreatedAt', 0, 9999999999999) &&
+          reqInt(data, 'clientUpdatedAt', 0, 9999999999999);
+        }
+
+        allow list, get: if isWorkspaceMember(workspaceId);
+        allow create: if isWorkspaceMember(workspaceId) && validUsedPart(request.resource.data) && validSyncMetaCreate(request.resource.data);
+        allow update: if isWorkspaceMember(workspaceId) && validUsedPart(request.resource.data) && validSyncMetaUpdate(request.resource.data, resource.data);
+        allow delete: if isWorkspaceMember(workspaceId);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

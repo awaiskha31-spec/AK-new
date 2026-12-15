@@ -1,0 +1,45 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Outer Shield / Emblem Background -->
+    <path
+        android:fillColor="#4C1D95"
+        android:pathData="M48,4 L84,18 C84,56 48,90 48,90 C48,90 12,56 12,18 Z" />
+    
+    <!-- Shield Border Accent -->
+    <path
+        android:strokeColor="#F97316"
+        android:strokeWidth="3"
+        android:fillColor="#00000000"
+        android:pathData="M48,7 L81,20 C81,54 48,85 48,85 C48,85 15,54 15,20 Z" />
+
+    <!-- Inner Shield Gradient / Contrast Fill -->
+    <path
+        android:fillColor="#311068"
+        android:pathData="M48,12 L76,23 C76,51 48,79 48,79 C48,79 20,51 20,23 Z" />
+
+    <!-- Gold Wing / Speed Chevrons -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M48,22 L68,30 L64,36 L48,30 L32,36 L28,30 Z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M48,32 L62,38 L59,42 L48,37 L37,42 L34,38 Z" />
+
+    <!-- Stylized "AK" Letters -->
+    <!-- Letter A -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,42 L31,64 L37,64 L39,58 L46,58 L48,64 L54,64 L47,42 Z M42.5,47.5 L44.5,53.5 L40.5,53.5 Z" />
+    <!-- Letter K -->
+    <path
+        android:fillColor="#F97316"
+        android:pathData="M56,42 L62,42 L62,50 L68,42 L75,42 L67,52 L75,64 L68,64 L62,54.5 L62,64 L56,64 Z" />
+
+    <!-- Bottom Star Accent -->
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M48,68 L49.5,72 L54,72 L50.5,74.5 L52,78.5 L48,76 L44,78.5 L45.5,74.5 L42,72 L46.5,72 Z" />
+</vector>

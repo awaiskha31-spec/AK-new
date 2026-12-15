@@ -1,0 +1,710 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Shared AK Motors Amravati workshop workspace configuration and ownership metadata.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerEmail": { "type": "string" },
+        "maxDevices": { "type": "integer" },
+        "initialized": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerUid", "ownerEmail", "maxDevices", "initialized", "createdAt", "updatedAt"]
+    },
+    "WorkspaceDevice": {
+      "title": "WorkspaceDevice",
+      "description": "Authorized mobile phone registered to the shared AK Motors workspace.",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "email": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "authorized": { "type": "boolean" },
+        "platform": { "type": "string" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceId", "deviceName", "ownerUid", "email", "appVersion", "authorized", "platform", "lastSeenAt", "createdAt", "updatedAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Authorized staff Google account invite entry for multi-device access.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "STAFF"] },
+        "invitedByUid": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "invitedByUid", "active", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Active team member profile linked to the shared AK Motors workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "STAFF"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "VehicleRecord": {
+      "title": "VehicleRecord",
+      "description": "Synced workshop vehicle record.",
+      "type": "object",
+      "properties": {
+        "registrationNumber": { "type": "string" },
+        "make": { "type": "string" },
+        "model": { "type": "string" },
+        "variant": { "type": "string" },
+        "manufacturingYear": { "type": "integer" },
+        "registrationYear": { "type": "integer" },
+        "fuelType": { "type": "string" },
+        "transmission": { "type": "string" },
+        "ownership": { "type": "string" },
+        "engineNumber": { "type": "string" },
+        "chassisNumber": { "type": "string" },
+        "rcAvailable": { "type": "boolean" },
+        "purchaseDate": { "type": "string" },
+        "purchaseAmount": { "type": "number" },
+        "sellerName": { "type": "string" },
+        "sellerMobile": { "type": "string" },
+        "vehicleLocation": { "type": "string" },
+        "vehicleCondition": { "type": "string" },
+        "arrivalDate": { "type": "string" },
+        "expectedDeliveryDate": { "type": "string" },
+        "repairStatus": { "type": "string" },
+        "notes": { "type": "string" },
+        "mainPhotoUri": { "type": "string" },
+        "photoThumbnailB64": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationNumber", "make", "model", "archived", "clientCreatedAt", "clientUpdatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "VehiclePhotoRecord": {
+      "title": "VehiclePhotoRecord",
+      "description": "Synced vehicle photo gallery item.",
+      "type": "object",
+      "properties": {
+        "vehicleId": { "type": "string" },
+        "category": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "photoThumbnailB64": { "type": "string" },
+        "caption": { "type": "string" },
+        "uploadedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicleId", "category", "photoUri", "uploadedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "OemPartRecord": {
+      "title": "OemPartRecord",
+      "description": "Synced OEM spare part master record.",
+      "type": "object",
+      "properties": {
+        "vehicleMake": { "type": "string" },
+        "vehicleModel": { "type": "string" },
+        "variant": { "type": "string" },
+        "partName": { "type": "string" },
+        "oemPartNumber": { "type": "string" },
+        "alternatePartNumber": { "type": "string" },
+        "category": { "type": "string" },
+        "defaultPurchasePrice": { "type": "number" },
+        "defaultSellingPrice": { "type": "number" },
+        "preferredSupplier": { "type": "string" },
+        "remarks": { "type": "string" },
+        "imageUri": { "type": "string" },
+        "photoThumbnailB64": { "type": "string" },
+        "stockQuantity": { "type": "integer" },
+        "rackLocation": { "type": "string" },
+        "clientUpdatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicleMake", "vehicleModel", "partName", "oemPartNumber", "category", "clientUpdatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "EstimateRecord": {
+      "title": "EstimateRecord",
+      "description": "Synced repair estimate header.",
+      "type": "object",
+      "properties": {
+        "estimateNumber": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "makeAndModel": { "type": "string" },
+        "variant": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerMobile": { "type": "string" },
+        "estimateDate": { "type": "string" },
+        "estimateStatus": { "type": "string" },
+        "labourCharges": { "type": "number" },
+        "dentingCharges": { "type": "number" },
+        "paintingCharges": { "type": "number" },
+        "mechanicalCharges": { "type": "number" },
+        "otherCharges": { "type": "number" },
+        "discount": { "type": "number" },
+        "internalRemarks": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["estimateNumber", "vehicleId", "registrationNumber", "makeAndModel", "estimateStatus", "clientCreatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "EstimateItemRecord": {
+      "title": "EstimateItemRecord",
+      "description": "Synced repair estimate line item.",
+      "type": "object",
+      "properties": {
+        "estimateId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "partName": { "type": "string" },
+        "oemNumber": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["estimateId", "vehicleId", "partName", "quantity", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "RequirementRecord": {
+      "title": "RequirementRecord",
+      "description": "Synced vehicle spare part requirement.",
+      "type": "object",
+      "properties": {
+        "vehicleId": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "makeAndModel": { "type": "string" },
+        "estimateNumber": { "type": "string" },
+        "partName": { "type": "string" },
+        "oemNumber": { "type": "string" },
+        "requiredQuantity": { "type": "integer" },
+        "orderedQuantity": { "type": "integer" },
+        "receivedQuantity": { "type": "integer" },
+        "installedQuantity": { "type": "integer" },
+        "returnedQuantity": { "type": "integer" },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "preferredSupplier": { "type": "string" },
+        "priority": { "type": "string" },
+        "status": { "type": "string" },
+        "requirementDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicleId", "registrationNumber", "partName", "requiredQuantity", "priority", "status", "clientCreatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "ReceivingLogRecord": {
+      "title": "ReceivingLogRecord",
+      "description": "Synced part receiving log.",
+      "type": "object",
+      "properties": {
+        "requirementId": { "type": "integer" },
+        "vehicleId": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "partName": { "type": "string" },
+        "oemNumber": { "type": "string" },
+        "supplier": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "invoiceDate": { "type": "string" },
+        "actualReceivedDate": { "type": "string" },
+        "receivedQuantity": { "type": "integer" },
+        "purchasePrice": { "type": "number" },
+        "partCondition": { "type": "string" },
+        "receivedBy": { "type": "string" },
+        "remarks": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "photoThumbnailB64": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requirementId", "vehicleId", "partName", "supplier", "receivedQuantity", "clientCreatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "SupplierRecord": {
+      "title": "SupplierRecord",
+      "description": "Synced workshop supplier profile.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "whatsAppNumber": { "type": "string" },
+        "address": { "type": "string" },
+        "gstNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "partsSupplied": { "type": "string" },
+        "rating": { "type": "number" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "mobileNumber", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PurchaseOrderRecord": {
+      "title": "PurchaseOrderRecord",
+      "description": "Synced purchase order header.",
+      "type": "object",
+      "properties": {
+        "poNumber": { "type": "string" },
+        "supplierId": { "type": "integer" },
+        "supplierName": { "type": "string" },
+        "orderDate": { "type": "string" },
+        "expectedDeliveryDate": { "type": "string" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "paymentStatus": { "type": "string" },
+        "notes": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["poNumber", "supplierName", "orderDate", "status", "clientCreatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PurchaseOrderItemRecord": {
+      "title": "PurchaseOrderItemRecord",
+      "description": "Synced purchase order line item.",
+      "type": "object",
+      "properties": {
+        "poId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "vehicleNumber": { "type": "string" },
+        "makeAndModel": { "type": "string" },
+        "partName": { "type": "string" },
+        "oemNumber": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "receivedQuantity": { "type": "integer" },
+        "purchasePrice": { "type": "number" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["poId", "vehicleId", "partName", "quantity", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Synced workshop/vehicle expense voucher.",
+      "type": "object",
+      "properties": {
+        "vehicleId": { "type": "string" },
+        "vehicleRegistration": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "date": { "type": "string" },
+        "paymentMode": { "type": "string" },
+        "remarks": { "type": "string" },
+        "receiptPhotoUri": { "type": "string" },
+        "photoThumbnailB64": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "amount", "date", "clientCreatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "CustomerPaymentRecord": {
+      "title": "CustomerPaymentRecord",
+      "description": "Synced customer payment receipt.",
+      "type": "object",
+      "properties": {
+        "vehicleId": { "type": "string" },
+        "vehicleRegistration": { "type": "string" },
+        "amount": { "type": "number" },
+        "date": { "type": "string" },
+        "paymentMode": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "notes": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicleId", "amount", "date", "clientCreatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PartReturnRecord": {
+      "title": "PartReturnRecord",
+      "description": "Synced spare part return record.",
+      "type": "object",
+      "properties": {
+        "requirementId": { "type": "integer" },
+        "vehicleId": { "type": "string" },
+        "partName": { "type": "string" },
+        "oemNumber": { "type": "string" },
+        "supplier": { "type": "string" },
+        "returnQuantity": { "type": "integer" },
+        "returnDate": { "type": "string" },
+        "reason": { "type": "string" },
+        "refundAmount": { "type": "number" },
+        "replacementDetails": { "type": "string" },
+        "remarks": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requirementId", "vehicleId", "partName", "returnQuantity", "returnDate", "clientCreatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "UploadedBatchRecord": {
+      "title": "UploadedBatchRecord",
+      "description": "Synced uploaded document batch header.",
+      "type": "object",
+      "properties": {
+        "estimateId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "fileName": { "type": "string" },
+        "fileFormat": { "type": "string" },
+        "itemCount": { "type": "integer" },
+        "uploadedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["estimateId", "vehicleId", "fileName", "fileFormat", "itemCount", "uploadedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "UploadedEntryRecord": {
+      "title": "UploadedEntryRecord",
+      "description": "Synced uploaded document batch row.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "integer" },
+        "estimateId": { "type": "string" },
+        "partName": { "type": "string" },
+        "oemNumber": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "rate": { "type": "number" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["batchId", "estimateId", "partName", "quantity", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PhysicalInventoryRecord": {
+      "title": "PhysicalInventoryRecord",
+      "description": "Synced physical in-store spare parts stock item.",
+      "type": "object",
+      "properties": {
+        "companyMake": { "type": "string" },
+        "vehicleModel": { "type": "string" },
+        "partName": { "type": "string" },
+        "oemPartNumber": { "type": "string" },
+        "price": { "type": "number" },
+        "stockQuantity": { "type": "integer" },
+        "minStockAlert": { "type": "integer" },
+        "location": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "photoThumbnailB64": { "type": "string" },
+        "notes": { "type": "string" },
+        "clientUpdatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyMake", "vehicleModel", "partName", "stockQuantity", "clientUpdatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "DeletedVehicleRecord": {
+      "title": "DeletedVehicleRecord",
+      "description": "Synced recently deleted vehicle archive.",
+      "type": "object",
+      "properties": {
+        "vehicleId": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "make": { "type": "string" },
+        "model": { "type": "string" },
+        "variant": { "type": "string" },
+        "manufacturingYear": { "type": "integer" },
+        "registrationYear": { "type": "integer" },
+        "fuelType": { "type": "string" },
+        "transmission": { "type": "string" },
+        "ownership": { "type": "string" },
+        "engineNumber": { "type": "string" },
+        "chassisNumber": { "type": "string" },
+        "rcAvailable": { "type": "boolean" },
+        "purchaseDate": { "type": "string" },
+        "purchaseAmount": { "type": "number" },
+        "sellerName": { "type": "string" },
+        "sellerMobile": { "type": "string" },
+        "vehicleLocation": { "type": "string" },
+        "vehicleCondition": { "type": "string" },
+        "arrivalDate": { "type": "string" },
+        "expectedDeliveryDate": { "type": "string" },
+        "repairStatus": { "type": "string" },
+        "notes": { "type": "string" },
+        "mainPhotoUri": { "type": "string" },
+        "photoThumbnailB64": { "type": "string" },
+        "deletedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicleId", "registrationNumber", "make", "model", "deletedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "DeletedPartRecord": {
+      "title": "DeletedPartRecord",
+      "description": "Synced recently deleted part archive.",
+      "type": "object",
+      "properties": {
+        "sourceType": { "type": "string" },
+        "companyMake": { "type": "string" },
+        "vehicleModel": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "estimateNumber": { "type": "string" },
+        "partName": { "type": "string" },
+        "oemPartNumber": { "type": "string" },
+        "category": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "location": { "type": "string" },
+        "supplier": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "photoThumbnailB64": { "type": "string" },
+        "notes": { "type": "string" },
+        "deletedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceType", "partName", "deletedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "DeletedEstimateRecord": {
+      "title": "DeletedEstimateRecord",
+      "description": "Synced recently deleted estimate archive.",
+      "type": "object",
+      "properties": {
+        "estimateId": { "type": "string" },
+        "estimateNumber": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "makeAndModel": { "type": "string" },
+        "variant": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerMobile": { "type": "string" },
+        "estimateDate": { "type": "string" },
+        "estimateStatus": { "type": "string" },
+        "labourCharges": { "type": "number" },
+        "dentingCharges": { "type": "number" },
+        "paintingCharges": { "type": "number" },
+        "mechanicalCharges": { "type": "number" },
+        "otherCharges": { "type": "number" },
+        "discount": { "type": "number" },
+        "internalRemarks": { "type": "string" },
+        "originalCreatedAt": { "type": "integer" },
+        "itemsJson": { "type": "string" },
+        "itemsCount": { "type": "integer" },
+        "grandTotal": { "type": "number" },
+        "deletedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["estimateId", "estimateNumber", "vehicleId", "deletedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "VehicleDocumentRecord": {
+      "title": "VehicleDocumentRecord",
+      "description": "Synced vehicle KYC & compliance document metadata + compact preview.",
+      "type": "object",
+      "properties": {
+        "vehicleId": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "documentNumber": { "type": "string" },
+        "fileUri": { "type": "string" },
+        "fileThumbnailB64": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileName": { "type": "string" },
+        "watermarked": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "uploadedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicleId", "category", "title", "fileUri", "uploadedAt", "clientUpdatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "UsedCarPartRecord": {
+      "title": "UsedCarPartRecord",
+      "description": "Synced used/salvage car part entry.",
+      "type": "object",
+      "properties": {
+        "vehicleId": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "makeAndModel": { "type": "string" },
+        "partName": { "type": "string" },
+        "partCode": { "type": "string" },
+        "status": { "type": "string" },
+        "conditionGrade": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "photoThumbnailB64": { "type": "string" },
+        "vendorName": { "type": "string" },
+        "vendorMobile": { "type": "string" },
+        "agreedPrice": { "type": "number" },
+        "estimatedNewPrice": { "type": "number" },
+        "receivedDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "updatedByDeviceId": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicleId", "partName", "status", "clientCreatedAt", "clientUpdatedAt", "updatedByDeviceId", "updatedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Shared AK Motors workspace root document."
+    },
+    "/workspaces/{workspaceId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceDevice" },
+      "description": "Registered authorized mobile phones connected to the workspace."
+    },
+    "/workspaces/{workspaceId}/invites/{emailKey}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Authorized team member Google account invites."
+    },
+    "/workspaces/{workspaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Claimed workspace members."
+    },
+    "/workspaces/{workspaceId}/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/VehicleRecord" },
+      "description": "Vehicles synced across all authorized workshop devices."
+    },
+    "/workspaces/{workspaceId}/vehicle_photos/{photoId}": {
+      "schema": { "$ref": "#/entities/VehiclePhotoRecord" },
+      "description": "Vehicle gallery photos synced across devices."
+    },
+    "/workspaces/{workspaceId}/oem_parts/{partId}": {
+      "schema": { "$ref": "#/entities/OemPartRecord" },
+      "description": "OEM parts master catalogue synced across devices."
+    },
+    "/workspaces/{workspaceId}/estimates/{estimateId}": {
+      "schema": { "$ref": "#/entities/EstimateRecord" },
+      "description": "Repair estimates synced across devices."
+    },
+    "/workspaces/{workspaceId}/estimate_items/{itemId}": {
+      "schema": { "$ref": "#/entities/EstimateItemRecord" },
+      "description": "Estimate line items synced across devices."
+    },
+    "/workspaces/{workspaceId}/vehicle_part_requirements/{reqId}": {
+      "schema": { "$ref": "#/entities/RequirementRecord" },
+      "description": "Vehicle spare part requirements synced across devices."
+    },
+    "/workspaces/{workspaceId}/part_receiving_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ReceivingLogRecord" },
+      "description": "Parts receiving logs synced across devices."
+    },
+    "/workspaces/{workspaceId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/SupplierRecord" },
+      "description": "Suppliers synced across devices."
+    },
+    "/workspaces/{workspaceId}/purchase_orders/{poId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrderRecord" },
+      "description": "Purchase orders synced across devices."
+    },
+    "/workspaces/{workspaceId}/purchase_order_items/{poItemId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrderItemRecord" },
+      "description": "Purchase order items synced across devices."
+    },
+    "/workspaces/{workspaceId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "Workshop and vehicle expenses synced across devices."
+    },
+    "/workspaces/{workspaceId}/customer_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/CustomerPaymentRecord" },
+      "description": "Customer payment receipts synced across devices."
+    },
+    "/workspaces/{workspaceId}/part_returns/{returnId}": {
+      "schema": { "$ref": "#/entities/PartReturnRecord" },
+      "description": "Part returns synced across devices."
+    },
+    "/workspaces/{workspaceId}/uploaded_parts_batches/{batchId}": {
+      "schema": { "$ref": "#/entities/UploadedBatchRecord" },
+      "description": "Uploaded Excel/PDF parts batches synced across devices."
+    },
+    "/workspaces/{workspaceId}/uploaded_parts_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/UploadedEntryRecord" },
+      "description": "Uploaded Excel/PDF parts entries synced across devices."
+    },
+    "/workspaces/{workspaceId}/physical_inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/PhysicalInventoryRecord" },
+      "description": "Physical store inventory synced across devices."
+    },
+    "/workspaces/{workspaceId}/deleted_vehicles/{archiveId}": {
+      "schema": { "$ref": "#/entities/DeletedVehicleRecord" },
+      "description": "Recently deleted vehicles recycle bin synced across devices."
+    },
+    "/workspaces/{workspaceId}/deleted_parts/{archiveId}": {
+      "schema": { "$ref": "#/entities/DeletedPartRecord" },
+      "description": "Recently deleted parts recycle bin synced across devices."
+    },
+    "/workspaces/{workspaceId}/deleted_estimates/{archiveId}": {
+      "schema": { "$ref": "#/entities/DeletedEstimateRecord" },
+      "description": "Recently deleted estimates recycle bin synced across devices."
+    },
+    "/workspaces/{workspaceId}/vehicle_documents/{docId}": {
+      "schema": { "$ref": "#/entities/VehicleDocumentRecord" },
+      "description": "Vehicle RC & KYC documents vault synced across devices."
+    },
+    "/workspaces/{workspaceId}/used_car_parts/{partId}": {
+      "schema": { "$ref": "#/entities/UsedCarPartRecord" },
+      "description": "Used/salvage car parts synced across devices."
+    }
+  }
+}

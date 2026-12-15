@@ -1,0 +1,6 @@
+{
+  "name": "AK Motors Amravati",
+  "description": "Garage management, accident vehicle purchase, vehicle-wise estimates, and advanced OEM spare parts ERP for AK Motors Amravati.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

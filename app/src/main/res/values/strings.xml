@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">AK Motors Amravati</string>
+    <string name="auth_title">AK MOTORS AMRAVATI</string>
+    <string name="auth_subtitle">5-Device Live Cloud Workshop ERP</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_signing_in">Connecting to Google…</string>
+    <string name="auth_feature_sync">Automatic real-time sync across all 5+ workshop phones without manual refresh</string>
+    <string name="auth_feature_shared">Shared vehicles, estimates, PDFs, VOR parts &amp; suppliers</string>
+    <string name="auth_feature_security">Authorized team &amp; device access control</string>
+    <string name="gate_pending_title">Access Approval Needed</string>
+    <string name="gate_revoked_title">Device Access Revoked</string>
+    <string name="gate_retry_sync">Check Status</string>
+    <string name="gate_sign_out">Switch Google Account</string>
+    <string name="sync_live_badge">Live</string>
+    <string name="sync_connecting_badge">Connecting</string>
+    <string name="sync_syncing_badge">Syncing</string>
+    <string name="sync_offline_badge">Offline</string>
+</resources>
