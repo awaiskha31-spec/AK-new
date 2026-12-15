@@ -18,11 +18,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Temurin Java 21
+      - name: Set up Temurin Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - name: Verify Java environment
         shell: bash
@@ -50,68 +50,17 @@ jobs:
           fi
 
           echo "Detected active Java major version: $MAJOR_VERSION"
-          if [ "$MAJOR_VERSION" -lt 21 ]; then
-            echo "::error::Java 21 or newer is required, but detected Java $MAJOR_VERSION."
+          if [ "$MAJOR_VERSION" -lt 17 ]; then
+            echo "::error::Java 17 or newer is required, but detected Java $MAJOR_VERSION."
             exit 1
           fi
 
-      - name: Ensure Android SDK licenses and platform 36.1
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-
-          mkdir -p "$SDK_ROOT/licenses"
-          SDKMANAGER_BIN=""
-          for candidate in \
-            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
-            "$SDK_ROOT/tools/bin/sdkmanager" \
-            "$(command -v sdkmanager || true)"; do
-            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
-              SDKMANAGER_BIN="$candidate"
-              break
-            fi
-          done
-
-          if [ -z "$SDKMANAGER_BIN" ] && [ -d "$SDK_ROOT/cmdline-tools" ]; then
-            SDKMANAGER_BIN="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | head -n 1 || true)"
-          fi
-
-          if [ -n "$SDKMANAGER_BIN" ]; then
-            echo "Using sdkmanager at $SDKMANAGER_BIN"
-            set +o pipefail
-            yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            set -o pipefail
-
-            PACKAGES=()
-            if [ ! -d "$SDK_ROOT/platforms/android-36.1" ]; then
-              PACKAGES+=("platforms;android-36.1")
-            fi
-            if [ ! -d "$SDK_ROOT/build-tools/36.0.0" ]; then
-              PACKAGES+=("build-tools;36.0.0")
-            fi
-            if [ ! -d "$SDK_ROOT/platform-tools" ]; then
-              PACKAGES+=("platform-tools")
-            fi
-            if [ "${#PACKAGES[@]}" -gt 0 ]; then
-              echo "Installing missing Android SDK packages: ${PACKAGES[*]}"
-              set +o pipefail
-              yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" "${PACKAGES[@]}" || echo "::warning::sdkmanager pre-install returned non-zero; AGP will resolve SDK packages if needed."
-              set -o pipefail
-            else
-              echo "Android SDK platform 36.1 and build-tools 36.0.0 already present."
-            fi
-          else
-            echo "::warning::sdkmanager not found under $SDK_ROOT; relying on preinstalled SDK and AGP auto-provisioning."
-          fi
-
-      - name: Set up Gradle
+      - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
-      - name: Restore or create debug keystore
+      - name: Create temporary debug keystore
         shell: bash
         run: |
           set -euo pipefail
@@ -120,17 +69,11 @@ jobs:
             KEYTOOL_BIN="$(command -v keytool || true)"
           fi
           if [ -z "$KEYTOOL_BIN" ] || [ ! -x "$KEYTOOL_BIN" ]; then
-            echo "::error::keytool executable not found in configured Java 21 installation."
+            echo "::error::keytool executable not found in configured Java 17 installation."
             exit 1
           fi
 
-          if [ ! -f "./debug.keystore" ] && [ -f "./debug.keystore.base64" ]; then
-            echo "Restoring ./debug.keystore from ./debug.keystore.base64..."
-            base64 -d ./debug.keystore.base64 > ./debug.keystore
-          fi
-
           if [ ! -f "./debug.keystore" ]; then
-            echo "Generating fallback temporary ./debug.keystore..."
             "$KEYTOOL_BIN" -genkeypair \
               -noprompt \
               -keystore ./debug.keystore \
@@ -143,26 +86,16 @@ jobs:
               -validity 10000
           fi
 
-          if [ ! -s "./debug.keystore" ]; then
-            echo "::error::Debug keystore ./debug.keystore is missing or empty."
+          if [ ! -f "./debug.keystore" ]; then
+            echo "::error::Temporary debug keystore ./debug.keystore does not exist after generation."
             exit 1
           fi
-
-          "$KEYTOOL_BIN" -list -v -keystore ./debug.keystore -storepass android -alias androiddebugkey | grep -E "Alias name:|SHA1:|SHA256:" || true
 
       - name: Build debug APK
         shell: bash
         run: |
           set -euo pipefail
-          chmod +x ./gradlew
-          ./gradlew :app:assembleDebug \
-            --stacktrace \
-            --no-daemon \
-            --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx4g -Djava.awt.headless=true -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" \
-            -Dkotlin.compiler.execution.strategy=in-process \
-            -Dorg.gradle.internal.http.connectionTimeout=60000 \
-            -Dorg.gradle.internal.http.socketTimeout=60000
+          gradle :app:assembleDebug --stacktrace --no-daemon
 
       - name: Verify debug APK
         shell: bash
@@ -265,7 +198,7 @@ jobs:
           - Workflow Run Attempt: ${GITHUB_RUN_ATTEMPT}
           - Source Commit SHA: ${GITHUB_SHA}
           - Purpose: This APK is intended for testing only and is not a Google Play Store production release.
-          - Signing: Signed with the repository debug keystore when available (supports in-place updates and Google Sign-In).
+          - Signing: Signed only with a temporary debug keystore.
           EOF
           )
 
