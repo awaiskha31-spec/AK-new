@@ -83,7 +83,7 @@ jobs:
           if [ -n "$SDKMANAGER_BIN" ]; then
             echo "Using sdkmanager at $SDKMANAGER_BIN"
             set +o pipefail
-            yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+            yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
             set -o pipefail
 
             PACKAGES=()
@@ -98,7 +98,9 @@ jobs:
             fi
             if [ "${#PACKAGES[@]}" -gt 0 ]; then
               echo "Installing missing Android SDK packages: ${PACKAGES[*]}"
-              "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" "${PACKAGES[@]}"
+              set +o pipefail
+              yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" "${PACKAGES[@]}" || echo "::warning::sdkmanager pre-install returned non-zero; AGP will resolve SDK packages if needed."
+              set -o pipefail
             else
               echo "Android SDK platform 36.1 and build-tools 36.0.0 already present."
             fi
@@ -106,10 +108,8 @@ jobs:
             echo "::warning::sdkmanager not found under $SDK_ROOT; relying on preinstalled SDK and AGP auto-provisioning."
           fi
 
-      - name: Set up Gradle 9.3.1
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
 
       - name: Restore or create debug keystore
         shell: bash
@@ -154,12 +154,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug \
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug \
             --stacktrace \
             --no-daemon \
-            --no-configuration-cache \
             --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Djava.awt.headless=true -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.jvmargs="-Xmx4g -Djava.awt.headless=true -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" \
             -Dkotlin.compiler.execution.strategy=in-process \
             -Dorg.gradle.internal.http.connectionTimeout=60000 \
             -Dorg.gradle.internal.http.socketTimeout=60000
