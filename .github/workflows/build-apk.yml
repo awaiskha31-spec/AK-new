@@ -18,11 +18,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Temurin Java 17
+      - name: Set up Temurin Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Verify Java environment
         shell: bash
@@ -55,6 +55,48 @@ jobs:
             exit 1
           fi
 
+      - name: Set up Android SDK 36.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK root not found at $SDK_ROOT"
+            exit 1
+          fi
+
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+            "$SDK_ROOT/tools/bin/sdkmanager"
+          do
+            if [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found inside $SDK_ROOT"
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          mkdir -p "$SDK_ROOT/licenses"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-36" \
+            "platforms;android-36.1" \
+            "build-tools;36.0.0"
+
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -69,8 +111,15 @@ jobs:
             KEYTOOL_BIN="$(command -v keytool || true)"
           fi
           if [ -z "$KEYTOOL_BIN" ] || [ ! -x "$KEYTOOL_BIN" ]; then
-            echo "::error::keytool executable not found in configured Java 17 installation."
+            echo "::error::keytool executable not found in configured Java installation."
             exit 1
+          fi
+
+          if [ ! -f "./debug.keystore" ] && [ -s "./debug.keystore.base64" ]; then
+            tr -d '\r\n ' < ./debug.keystore.base64 | base64 --decode > ./debug.keystore || rm -f ./debug.keystore
+            if [ -f "./debug.keystore" ] && ! "$KEYTOOL_BIN" -list -keystore ./debug.keystore -storepass android >/dev/null 2>&1; then
+              rm -f ./debug.keystore
+            fi
           fi
 
           if [ ! -f "./debug.keystore" ]; then
@@ -86,16 +135,25 @@ jobs:
               -validity 10000
           fi
 
-          if [ ! -f "./debug.keystore" ]; then
-            echo "::error::Temporary debug keystore ./debug.keystore does not exist after generation."
+          if [ ! -f "./debug.keystore" ] || [ ! -s "./debug.keystore" ]; then
+            echo "::error::Debug keystore ./debug.keystore does not exist after preparation."
             exit 1
           fi
 
       - name: Build debug APK
         shell: bash
+        env:
+          JAVA_TOOL_OPTIONS: "-Djava.awt.headless=true"
+          GRADLE_OPTS: "-Djava.awt.headless=true"
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug --stacktrace --no-daemon
+          rm -f local.properties
+          gradle :app:assembleDebug \
+            --stacktrace \
+            --no-daemon \
+            --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Djava.awt.headless=true -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.configuration-cache=false
 
       - name: Verify debug APK
         shell: bash
@@ -114,21 +172,12 @@ jobs:
             exit 1
           fi
 
-          if [ ! -f "$APK_PATH" ]; then
-            echo "::error::$APK_PATH exists but is not a regular file."
+          if [ ! -f "$APK_PATH" ] || [ ! -s "$APK_PATH" ] || [[ "$APK_PATH" != *.apk ]]; then
+            echo "::error::$APK_PATH is missing, empty, or invalid."
             exit 1
           fi
 
-          if [ ! -s "$APK_PATH" ]; then
-            echo "::error::$APK_PATH exists but is empty."
-            exit 1
-          fi
-
-          if [[ "$APK_PATH" != *.apk ]]; then
-            echo "::error::$APK_PATH does not have a .apk extension."
-            exit 1
-          fi
-
+          ls -lh "$APK_PATH"
           echo "Verified debug APK: $APK_PATH"
 
       - name: Upload debug APK artifact
@@ -153,7 +202,7 @@ jobs:
           RAW_REPO="${GITHUB_REPOSITORY#*/}"
           SAFE_REPO="$(printf '%s' "$RAW_REPO" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g; s/--*/-/g; s/^-//; s/-$//')"
           if [ -z "$SAFE_REPO" ]; then
-            SAFE_REPO="android-app"
+            SAFE_REPO="ak-motors-amravati"
           fi
 
           RELEASE_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/apk-release-asset.XXXXXX")"
@@ -172,7 +221,6 @@ jobs:
 
       - name: Publish APK to GitHub Releases
         id: publish_release
-        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -197,8 +245,7 @@ jobs:
           - Workflow Run Number: ${GITHUB_RUN_NUMBER}
           - Workflow Run Attempt: ${GITHUB_RUN_ATTEMPT}
           - Source Commit SHA: ${GITHUB_SHA}
-          - Purpose: This APK is intended for testing only and is not a Google Play Store production release.
-          - Signing: Signed only with a temporary debug keystore.
+          - Purpose: Testing build only (not a Google Play Store release).
           EOF
           )
 
@@ -226,10 +273,6 @@ jobs:
 
           if [ "$PUBLISH_OUTCOME" = "success" ]; then
             RELEASE_URL="$(gh release view "$RELEASE_TAG" --json url --jq '.url')"
-            echo "Release Tag: $RELEASE_TAG"
-            echo "Release Title: $RELEASE_TITLE"
-            echo "Release URL: $RELEASE_URL"
-            echo "Release Asset Filename: $ASSET_NAME"
             {
               echo "### Debug APK Build & GitHub Release Published"
               echo ""
@@ -238,20 +281,16 @@ jobs:
               echo "- **Release Page URL:** $RELEASE_URL"
               echo "- **APK Asset Filename:** \`$ASSET_NAME\`"
               echo ""
-              echo "The debug APK can be downloaded directly from the **Assets** section on the GitHub Release page above."
-              echo "The normal GitHub Actions artifact (\`app-debug-apk\`) is also available as a backup."
+              echo "Download directly from **Assets** on the Release page, or download \`app-debug-apk\` from workflow **Artifacts**."
             } >> "$GITHUB_STEP_SUMMARY"
           elif [ "$UPLOAD_OUTCOME" = "success" ]; then
-            echo "::warning::GitHub Release publishing failed, but the debug APK build succeeded and the Actions artifact 'app-debug-apk' remains available."
             {
-              echo "### Warning: GitHub Release Publishing Failed"
+              echo "### Debug APK Built (Artifact Uploaded)"
               echo ""
-              echo "- **APK Build Status:** Succeeded"
-              echo "- **Backup Actions Artifact:** \`app-debug-apk\` remains available for download from this workflow run's **Artifacts** section."
-              echo "- **Release Status:** Release creation did not succeed. Review the \`Publish APK to GitHub Releases\` step logs for details."
+              echo "- **Backup Actions Artifact:** \`app-debug-apk\`"
+              echo "- **Release Status:** $PUBLISH_OUTCOME"
             } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::Debug APK workflow did not complete artifact upload (upload status: $UPLOAD_OUTCOME, publish status: $PUBLISH_OUTCOME)."
             {
               echo "### Debug APK Build Incomplete"
               echo ""

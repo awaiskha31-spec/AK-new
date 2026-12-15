@@ -91,25 +91,55 @@ class FirestoreSyncManager(
         }
     }
 
-    private val myDeviceName: String by lazy {
+    private val appPrefs = context.getSharedPreferences("ak_motors_prefs", Context.MODE_PRIVATE)
+
+    @Volatile
+    private var operatorName: String = appPrefs.getString("operator_name", "").orEmpty().trim()
+
+    @Volatile
+    private var operatorMobile: String = appPrefs.getString("operator_mobile", "").orEmpty().trim()
+
+    private fun computeDeviceName(): String {
         val manufacturer = Build.MANUFACTURER.orEmpty().trim()
         val model = Build.MODEL.orEmpty().trim()
-        val raw = listOf(manufacturer, model)
+        val hardware = listOf(manufacturer, model)
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase() }
             .joinToString(" ")
             .ifBlank { "Android Device" }
-        raw.take(100)
+        val opName = operatorName.trim()
+        val opMobile = operatorMobile.trim()
+        val raw = when {
+            opName.isNotBlank() && opMobile.isNotBlank() -> "$opName ($opMobile) • $hardware"
+            opName.isNotBlank() -> "$opName • $hardware"
+            else -> hardware
+        }
+        return raw.take(100)
     }
+
+    private val myDeviceName: String
+        get() = computeDeviceName()
 
     private val _syncStatus = MutableStateFlow(
         CloudSyncStatus(
             status = SyncStatusKind.OFFLINE_OR_IDLE,
             deviceId = myDeviceId,
-            deviceName = myDeviceName
+            deviceName = computeDeviceName()
         )
     )
     val syncStatus: StateFlow<CloudSyncStatus> = _syncStatus.asStateFlow()
+
+    fun setOperatorLabel(name: String, mobile: String) {
+        operatorName = name.trim()
+        operatorMobile = mobile.trim()
+        val updatedDeviceName = computeDeviceName()
+        _syncStatus.value = _syncStatus.value.copy(deviceName = updatedDeviceName)
+        val uid = activeUid
+        val email = FirebaseAuth.getInstance().currentUser?.email.orEmpty()
+        if (!uid.isNullOrBlank()) {
+            updateDeviceHeartbeatAsync(uid, email)
+        }
+    }
 
     private val _workspaceDevices = MutableStateFlow<List<WorkspaceDeviceUi>>(emptyList())
     val workspaceDevices: StateFlow<List<WorkspaceDeviceUi>> = _workspaceDevices.asStateFlow()

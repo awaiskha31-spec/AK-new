@@ -81,7 +81,7 @@ fun AkmTopAppBar(
         SyncStatusKind.OFFLINE_OR_IDLE -> Triple(
             glass.subtleText,
             glass.pillActiveBg,
-            "Offline"
+            "Local"
         )
     }
 
@@ -150,7 +150,7 @@ fun AkmTopAppBar(
                                     .background(syncBgColor)
                                     .border(0.6.dp, syncDotColor.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
                                     .clickable(onClick = onSyncBadgeClick)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                                     .testTag("top_bar_sync_badge"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -185,7 +185,7 @@ fun AkmTopAppBar(
                     IconButton(
                         onClick = onHelpClick,
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(glass.pillActiveBg)
                             .testTag("global_help_button")
@@ -201,7 +201,7 @@ fun AkmTopAppBar(
                     IconButton(
                         onClick = onSearchClick,
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(glass.pillActiveBg)
                             .testTag("global_search_button")
@@ -218,7 +218,7 @@ fun AkmTopAppBar(
                         IconButton(
                             onClick = { showThemeMenu = true },
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(glass.pillActiveBg)
                                 .testTag("theme_selector_button")

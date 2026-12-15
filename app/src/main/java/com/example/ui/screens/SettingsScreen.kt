@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -81,6 +82,9 @@ fun SettingsScreen(
     val lastBackupTs by viewModel.lastBackupTimestamp.collectAsStateWithLifecycle()
     val lastBackupSummary by viewModel.lastBackupSummary.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val operatorProfile by viewModel.operatorProfile.collectAsStateWithLifecycle()
+    val isSigningIn by viewModel.isSigningIn.collectAsStateWithLifecycle()
+    val authError by viewModel.authError.collectAsStateWithLifecycle()
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
     val workspaceDevices by viewModel.workspaceDevices.collectAsStateWithLifecycle()
     val workspaceInvites by viewModel.workspaceInvites.collectAsStateWithLifecycle()
@@ -89,6 +93,9 @@ fun SettingsScreen(
     val biometricSupported = remember { AppLockHelper.isBiometricHardwareAvailable(context) }
     val displayDateFormat = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
     val stampDateFormat = remember { SimpleDateFormat("yyyyMMdd_HHmm", Locale.US) }
+
+    // Operator Profile Dialog State
+    var showEditOperatorDialog by remember { mutableStateOf(false) }
 
     // Cloud Sync & Team Dialog State
     var isSyncBusy by remember { mutableStateOf(false) }
@@ -214,6 +221,7 @@ fun SettingsScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text("Settings & ERP Modules", fontSize = 18.sp, fontWeight = FontWeight.Black) },
@@ -239,7 +247,105 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 0. Flagship Team & 5-Device Live Cloud Sync Card
+            // 0A. Active Workshop Operator Card (Name + Mobile Number)
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_operator_profile_card"),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                elevation = 3.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Badge,
+                                    contentDescription = "Operator Profile",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "WORKSHOP OPERATOR PROFILE",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    letterSpacing = 0.7.sp
+                                )
+                                Text(
+                                    text = operatorProfile?.name ?: "Staff Operator",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = operatorProfile?.mobile?.let { "+91 $it" } ?: "No mobile set",
+                                    fontFamily = AkMonoFamily,
+                                    fontSize = 11.5.sp,
+                                    color = glass.subtleText
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showEditOperatorDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .testTag("edit_operator_profile_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Edit Name / Mobile", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.signOutOperator()
+                                Toast.makeText(context, "Signed out operator session", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .heightIn(min = 44.dp)
+                                .testTag("switch_operator_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp), tint = StatusRedPending)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Switch Staff", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = StatusRedPending)
+                        }
+                    }
+                }
+            }
+
+            // 0B. Flagship Team & 5-Device Live Cloud Sync Card (Optional Google Sync)
             val syncColor = when (cloudSyncStatus.status) {
                 SyncStatusKind.LIVE_SYNCED -> Color(0xFF047857)
                 SyncStatusKind.SYNCING, SyncStatusKind.CONNECTING -> Color(0xFFD97706)
@@ -247,14 +353,15 @@ fun SettingsScreen(
                 SyncStatusKind.DEVICE_REVOKED, SyncStatusKind.ERROR -> Color(0xFFDC2626)
                 SyncStatusKind.OFFLINE_OR_IDLE -> glass.subtleText
             }
-            val syncTitle = when (cloudSyncStatus.status) {
-                SyncStatusKind.LIVE_SYNCED -> "Live Real-Time Sync Active"
-                SyncStatusKind.SYNCING -> "Synchronizing Cloud Data..."
-                SyncStatusKind.CONNECTING -> "Connecting to AK Motors Cloud..."
-                SyncStatusKind.PENDING_APPROVAL -> "Waiting for Admin Invite Approval"
-                SyncStatusKind.DEVICE_REVOKED -> "This Device Access Was Revoked"
-                SyncStatusKind.ERROR -> "Sync Needs Attention"
-                SyncStatusKind.OFFLINE_OR_IDLE -> "Signed Out / Offline Cache"
+            val syncTitle = when {
+                currentUser == null -> "Local Mode (Cloud Sync Optional)"
+                cloudSyncStatus.status == SyncStatusKind.LIVE_SYNCED -> "Live Real-Time Sync Active"
+                cloudSyncStatus.status == SyncStatusKind.SYNCING -> "Synchronizing Cloud Data..."
+                cloudSyncStatus.status == SyncStatusKind.CONNECTING -> "Connecting to AK Motors Cloud..."
+                cloudSyncStatus.status == SyncStatusKind.PENDING_APPROVAL -> "Waiting for Admin Invite Approval"
+                cloudSyncStatus.status == SyncStatusKind.DEVICE_REVOKED -> "This Device Access Was Revoked"
+                cloudSyncStatus.status == SyncStatusKind.ERROR -> "Sync Needs Attention"
+                else -> "Signed Out / Offline Cache"
             }
 
             GlassCard(
@@ -307,10 +414,10 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = currentUser?.email ?: cloudSyncStatus.connectedEmail.ifBlank { "Sign in with workshop Gmail" },
+                                    text = currentUser?.email ?: "Optional — Connect Google account only when syncing across 5 workshop phones",
                                     fontSize = 11.sp,
                                     color = glass.subtleText,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -323,7 +430,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "${cloudSyncStatus.activeDevicesCount}/${cloudSyncStatus.maxDevices} Phones",
+                                text = if (currentUser == null) "Local" else "${cloudSyncStatus.activeDevicesCount}/${cloudSyncStatus.maxDevices} Phones",
                                 fontFamily = AkMonoFamily,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -332,80 +439,131 @@ fun SettingsScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (cloudSyncStatus.isWorkspaceOwner) "Role: Workshop Admin (Owner)" else "Role: Authorized Staff Device",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            val syncedText = if (cloudSyncStatus.lastSyncedAtMs > 0L) {
-                                "Last synced: ${displayDateFormat.format(Date(cloudSyncStatus.lastSyncedAtMs))}"
-                            } else {
-                                "Real-time listeners push changes instantly to all 5 phones"
+                    if (!authError.isNullOrBlank()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = glass.dangerCardBg
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = authError!!,
+                                    fontSize = 11.sp,
+                                    color = StatusRedPending,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { viewModel.clearAuthError() }) {
+                                    Text("OK", fontSize = 11.sp)
+                                }
                             }
-                            Text(
-                                text = cloudSyncStatus.pendingError?.takeIf { it.isNotBlank() } ?: syncedText,
-                                fontSize = 10.sp,
-                                color = if (!cloudSyncStatus.pendingError.isNullOrBlank()) Color(0xFFDC2626) else glass.subtleText,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    if (currentUser == null) {
                         Button(
-                            onClick = {
-                                isSyncBusy = true
-                                viewModel.syncNow {
-                                    isSyncBusy = false
-                                    refreshCounts()
-                                    Toast.makeText(context, "Cloud sync completed!", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            enabled = !isSyncBusy && currentUser != null,
+                            onClick = { viewModel.signInWithGoogle(context) },
+                            enabled = !isSigningIn,
                             modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .testTag("settings_sync_now_btn"),
-                            colors = ButtonDefaults.buttonColors(containerColor = syncColor),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_connect_google_sync_btn"),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = RoundedCornerShape(12.dp)
                         ) {
-                            if (isSyncBusy) {
-                                CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = Color.White)
+                            if (isSigningIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Connecting Google Sync…", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             } else {
-                                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Connect Google 5-Device Sync", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Sync Now", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (cloudSyncStatus.isWorkspaceOwner) "Role: Workshop Admin (Owner)" else "Role: Authorized Staff Device",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                val syncedText = if (cloudSyncStatus.lastSyncedAtMs > 0L) {
+                                    "Last synced: ${displayDateFormat.format(Date(cloudSyncStatus.lastSyncedAtMs))}"
+                                } else {
+                                    "Real-time listeners push changes instantly to all 5 phones"
+                                }
+                                Text(
+                                    text = cloudSyncStatus.pendingError?.takeIf { it.isNotBlank() } ?: syncedText,
+                                    fontSize = 10.sp,
+                                    color = if (!cloudSyncStatus.pendingError.isNullOrBlank()) Color(0xFFDC2626) else glass.subtleText,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
-                        OutlinedButton(
-                            onClick = { showSignOutConfirm = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .testTag("settings_sign_out_btn"),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.SwitchAccount, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Switch Account", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Button(
+                                onClick = {
+                                    isSyncBusy = true
+                                    viewModel.syncNow {
+                                        isSyncBusy = false
+                                        refreshCounts()
+                                        Toast.makeText(context, "Cloud sync completed!", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                enabled = !isSyncBusy,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
+                                    .testTag("settings_sync_now_btn"),
+                                colors = ButtonDefaults.buttonColors(containerColor = syncColor),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                if (isSyncBusy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = Color.White)
+                                } else {
+                                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Sync Now", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            OutlinedButton(
+                                onClick = { showSignOutConfirm = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
+                                    .testTag("settings_sign_out_btn"),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.SwitchAccount, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Disconnect Sync", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
 
@@ -1185,10 +1343,10 @@ fun SettingsScreen(
     if (showSignOutConfirm) {
         AlertDialog(
             onDismissRequest = { showSignOutConfirm = false },
-            title = { Text("Switch Google Account?", fontWeight = FontWeight.Black) },
+            title = { Text("Disconnect Google Cloud Sync?", fontWeight = FontWeight.Black) },
             text = {
                 Text(
-                    text = "You will pause real-time 5-device sync until another authorized AK Motors Google account signs in on this phone.",
+                    text = "Real-time 5-device cloud sync will pause on this phone, while all local workshop records remain available in Local Mode.",
                     fontSize = 12.5.sp
                 )
             },
@@ -1197,18 +1355,36 @@ fun SettingsScreen(
                     onClick = {
                         showSignOutConfirm = false
                         viewModel.signOut {
-                            Toast.makeText(context, "Signed out cleanly", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Google Cloud Sync disconnected", Toast.LENGTH_SHORT).show()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
                 ) {
-                    Text("Sign Out", fontWeight = FontWeight.Bold)
+                    Text("Disconnect", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSignOutConfirm = false }) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+
+    if (showEditOperatorDialog) {
+        EditOperatorProfileDialog(
+            initialName = operatorProfile?.name.orEmpty(),
+            initialMobile = operatorProfile?.mobile.orEmpty(),
+            onDismiss = { showEditOperatorDialog = false },
+            onSave = { newName, newMobile ->
+                viewModel.saveOperatorProfile(newName, newMobile)
+                    .onSuccess {
+                        showEditOperatorDialog = false
+                        Toast.makeText(context, "Operator profile updated!", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Invalid profile details", Toast.LENGTH_SHORT).show()
+                    }
             }
         )
     }
@@ -1248,6 +1424,71 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+@Composable
+private fun EditOperatorProfileDialog(
+    initialName: String,
+    initialMobile: String,
+    onDismiss: () -> Unit,
+    onSave: (name: String, mobile: String) -> Unit
+) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    var mobile by remember(initialMobile) { mutableStateOf(GarageViewModel.normalizeMobileDigits(initialMobile)) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Edit Operator Name & Mobile", fontWeight = FontWeight.Black, fontSize = 16.sp)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; errorMsg = null },
+                    label = { Text("Full Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("edit_operator_name_input")
+                )
+                OutlinedTextField(
+                    value = mobile,
+                    onValueChange = { input ->
+                        mobile = input.filter(Char::isDigit).take(10)
+                        errorMsg = null
+                    },
+                    label = { Text("10-Digit Mobile Number *") },
+                    prefix = { Text("+91 ", fontWeight = FontWeight.Bold) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("edit_operator_mobile_input")
+                )
+                errorMsg?.let { msg ->
+                    Text(msg, color = Color(0xFFDC2626), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val digits = GarageViewModel.normalizeMobileDigits(mobile)
+                    when {
+                        name.trim().length < 2 -> errorMsg = "Enter at least 2 characters for name"
+                        !GarageViewModel.isValidMobileDigits(digits) -> errorMsg = "Enter a valid 10-digit mobile number"
+                        else -> onSave(name.trim(), digits)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = AkPurplePrimary)
+            ) {
+                Text("Save Profile", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

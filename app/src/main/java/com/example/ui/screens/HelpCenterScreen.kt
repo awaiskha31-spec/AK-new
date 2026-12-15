@@ -195,6 +195,7 @@ fun HelpCenterScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -373,9 +374,13 @@ fun HelpCenterScreen(
                                                 HelpActionType.ADD_VEHICLE -> viewModel.navigateTo(Screen.AddEditVehicle())
                                                 HelpActionType.OPEN_ESTIMATE -> viewModel.navigateTo(Screen.EstimateBuilder())
                                                 HelpActionType.COPY_SAMPLE_CSV -> {
-                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                    cm.setPrimaryClip(ClipData.newPlainText("Sample Parts CSV", sampleCsvText))
-                                                    Toast.makeText(context, "Sample CSV copied! Paste into Excel or save as .csv", Toast.LENGTH_LONG).show()
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                    if (cm != null) {
+                                                        cm.setPrimaryClip(ClipData.newPlainText("Sample Parts CSV", sampleCsvText))
+                                                        Toast.makeText(context, "Sample CSV copied! Paste into Excel or save as .csv", Toast.LENGTH_LONG).show()
+                                                    } else {
+                                                        Toast.makeText(context, "Clipboard unavailable on this device", Toast.LENGTH_SHORT).show()
+                                                    }
                                                 }
                                                 HelpActionType.OPEN_PARTS_CONTROL -> viewModel.navigateTo(Screen.PartsControl)
                                                 HelpActionType.OPEN_SETTINGS -> viewModel.navigateToTab(Screen.Settings)

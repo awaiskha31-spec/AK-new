@@ -10,6 +10,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -124,7 +127,8 @@ fun PendingPartsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color.Transparent
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         AkmPullToRefreshBox(
             viewModel = viewModel,
@@ -187,7 +191,7 @@ fun PendingPartsScreen(
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, StatusBlueReceived.copy(alpha = 0.55f))
                 ) {
-                    Icon(Icons.Default.FactCheck, contentDescription = null, tint = StatusBlueReceived, modifier = Modifier.size(15.dp))
+                    Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null, tint = StatusBlueReceived, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Received Parts PDF", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StatusBlueReceived, maxLines = 1)
                 }
@@ -290,7 +294,7 @@ fun PendingPartsScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
                     modifier = Modifier.height(34.dp).testTag("pending_parts_whatsapp_btn")
                 ) {
-                    Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(5.dp))
                     Text("WhatsApp Supplier", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
@@ -585,7 +589,7 @@ fun PendingPartsScreen(
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                         modifier = Modifier.height(38.dp)
                                     ) {
-                                        Icon(Icons.Default.ReceiptLong, contentDescription = null, tint = AkOrangeAccent, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = AkOrangeAccent, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text("Invoice Entry", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     }
@@ -601,7 +605,7 @@ fun PendingPartsScreen(
                                             },
                                             modifier = Modifier.size(42.dp)
                                         ) {
-                                            Icon(Icons.Default.Chat, contentDescription = "WhatsApp Part", tint = Color(0xFF16A34A), modifier = Modifier.size(19.dp))
+                                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "WhatsApp Part", tint = Color(0xFF16A34A), modifier = Modifier.size(19.dp))
                                         }
 
                                         IconButton(

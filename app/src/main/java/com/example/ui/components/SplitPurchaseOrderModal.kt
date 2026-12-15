@@ -9,6 +9,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -210,7 +213,7 @@ fun SplitPurchaseOrderModal(
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(vertical = 6.dp)
                                         ) {
-                                            Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text("WhatsApp", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
@@ -240,7 +243,7 @@ fun SplitPurchaseOrderModal(
                             colors = ButtonDefaults.buttonColors(containerColor = AkPurplePrimary),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("View All POs", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
@@ -576,7 +579,7 @@ fun SplitPurchaseOrderModal(
                             colors = ButtonDefaults.buttonColors(containerColor = AkOrangeAccent),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(Icons.Default.CallSplit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.CallSplit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = if (isSubmitting) "Creating..." else "Create $totalPosToCreate Split PO(s)",

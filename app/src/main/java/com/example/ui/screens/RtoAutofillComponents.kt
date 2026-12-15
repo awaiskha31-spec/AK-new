@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -500,7 +501,7 @@ fun RtoPortalWebViewDialog(
                                 if (webViewRef?.canGoBack() == true) webViewRef?.goBack()
                             }
                         ) {
-                            Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Web Back", modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Web Back", modifier = Modifier.size(18.dp))
                         }
 
                         OutlinedIconButton(

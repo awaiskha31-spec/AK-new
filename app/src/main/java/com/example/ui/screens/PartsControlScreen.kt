@@ -11,6 +11,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -197,7 +200,8 @@ fun PartsControlScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color.Transparent
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         AkmPullToRefreshBox(
             viewModel = viewModel,
@@ -282,7 +286,7 @@ fun PartsControlScreen(
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, StatusBlueReceived.copy(alpha = 0.5f))
                     ) {
-                        Icon(Icons.Default.FactCheck, contentDescription = null, tint = StatusBlueReceived, modifier = Modifier.size(14.dp))
+                        Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null, tint = StatusBlueReceived, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(3.dp))
                         Text("Received PDF", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StatusBlueReceived, maxLines = 1)
                     }
@@ -483,7 +487,7 @@ fun PartsControlScreen(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier.height(34.dp).testTag("parts_control_whatsapp_btn")
                         ) {
-                            Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("WhatsApp", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
@@ -768,9 +772,9 @@ fun PartsControlScreen(
                                     }
                                     IconButton(
                                         onClick = { showReceiveModal = req },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(38.dp)
                                     ) {
-                                        Icon(Icons.Default.ReceiptLong, contentDescription = "Receive with Invoice", tint = AkOrangeAccent, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = "Receive with Invoice", tint = AkOrangeAccent, modifier = Modifier.size(18.dp))
                                     }
                                 } else if (req.receivedQuantity > req.installedQuantity) {
                                     val installQty = (req.requiredQuantity - req.installedQuantity).coerceAtLeast(1)
@@ -810,23 +814,23 @@ fun PartsControlScreen(
                                         )
                                         WhatsAppHelper.openWhatsAppMessage(context, null, msg)
                                     },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(38.dp)
                                 ) {
-                                    Icon(Icons.Default.Chat, contentDescription = "WhatsApp Part", tint = Color(0xFF16A34A), modifier = Modifier.size(17.dp))
+                                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "WhatsApp Part", tint = Color(0xFF16A34A), modifier = Modifier.size(18.dp))
                                 }
 
                                 IconButton(
                                     onClick = { editingRequirement = req },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(38.dp)
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit Part", tint = AkPurplePrimary, modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit Part", tint = AkPurplePrimary, modifier = Modifier.size(18.dp))
                                 }
 
                                 IconButton(
                                     onClick = { deletingRequirement = req },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(38.dp)
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete Part", tint = Color(0xFFDC2626), modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete Part", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
                                 }
                             }
                         }

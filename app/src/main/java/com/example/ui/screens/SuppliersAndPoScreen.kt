@@ -15,6 +15,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -60,7 +62,7 @@ fun SuppliersAndPoScreen(
     val requirements by viewModel.requirements.collectAsStateWithLifecycle()
     val glass = LocalGlassTheme.current
 
-    var selectedTab by remember { mutableStateOf(initialTab) }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
     var searchQuery by remember { mutableStateOf("") }
     var showAddSupplierDialog by remember { mutableStateOf(false) }
     var editingSupplier by remember { mutableStateOf<Supplier?>(null) }
@@ -98,6 +100,7 @@ fun SuppliersAndPoScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -294,7 +297,7 @@ fun SuppliersAndPoScreen(
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                                         ) {
-                                            Icon(Icons.Default.Chat, contentDescription = "WhatsApp Supplier", modifier = Modifier.size(13.dp))
+                                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "WhatsApp Supplier", modifier = Modifier.size(13.dp))
                                             Spacer(modifier = Modifier.width(3.dp))
                                             Text("WhatsApp", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                         }
@@ -341,7 +344,7 @@ fun SuppliersAndPoScreen(
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
                 ) {
-                    Icon(Icons.Default.CallSplit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.CallSplit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Auto-Split POs from Pending Parts ($pendingForPoCount)",
@@ -469,7 +472,7 @@ fun SuppliersAndPoScreen(
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(vertical = 8.dp)
                                         ) {
-                                            Icon(Icons.Default.Chat, contentDescription = "WhatsApp PO", modifier = Modifier.size(15.dp))
+                                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "WhatsApp PO", modifier = Modifier.size(15.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text("WhatsApp PO", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                         }
@@ -529,6 +532,7 @@ fun SuppliersAndPoScreen(
         CreatePoModal(
             viewModel = viewModel,
             suppliers = suppliers,
+            existingPos = purchaseOrders,
             onDismiss = { showCreatePoDialog = false }
         )
     }
@@ -734,12 +738,25 @@ fun AddOrEditSupplierModal(
 fun CreatePoModal(
     viewModel: GarageViewModel,
     suppliers: List<Supplier>,
+    existingPos: List<PurchaseOrder> = emptyList(),
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var poNumber by remember { mutableStateOf("AKM/PO/2026/${String.format(Locale.US, "%03d", (1..99).random())}") }
+    val nextPoDefault = remember(existingPos) {
+        val yearStr = SimpleDateFormat("yyyy", Locale.US).format(Date())
+        val prefix = "AKM/PO/$yearStr/"
+        val existingIds = existingPos.map { it.poNumber.uppercase() }.toSet()
+        var seq = (existingPos.mapNotNull {
+            it.poNumber.substringAfterLast("/", "").toIntOrNull()
+        }.maxOrNull() ?: 0) + 1
+        while ((prefix + String.format(Locale.US, "%03d", seq)).uppercase() in existingIds) {
+            seq++
+        }
+        prefix + String.format(Locale.US, "%03d", seq)
+    }
+    var poNumber by remember(nextPoDefault) { mutableStateOf(nextPoDefault) }
     var selectedSupplier by remember { mutableStateOf(suppliers.firstOrNull()?.name ?: "Amravati Auto Spares") }
-    var amount by remember { mutableStateOf("8500") }
+    var amount by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("Urgent OEM order") }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -750,7 +767,7 @@ fun CreatePoModal(
                 OutlinedTextField(
                     value = poNumber,
                     onValueChange = { poNumber = it },
-                    label = { Text("PO Number") },
+                    label = { Text("PO Number *") },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     singleLine = true
@@ -758,7 +775,7 @@ fun CreatePoModal(
                 OutlinedTextField(
                     value = selectedSupplier,
                     onValueChange = { selectedSupplier = it },
-                    label = { Text("Supplier Name") },
+                    label = { Text("Supplier Name *") },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     singleLine = true
@@ -767,6 +784,7 @@ fun CreatePoModal(
                     value = amount,
                     onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' } },
                     label = { Text("Total Amount (₹)") },
+                    placeholder = { Text("e.g. 8500") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
@@ -782,12 +800,26 @@ fun CreatePoModal(
 
                 Button(
                     onClick = {
+                        val cleanPo = poNumber.trim()
+                        val cleanSupplier = selectedSupplier.trim()
+                        if (cleanPo.isBlank()) {
+                            Toast.makeText(context, "PO Number is required", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        if (cleanSupplier.isBlank()) {
+                            Toast.makeText(context, "Supplier Name is required", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        if (existingPos.any { it.id.equals(cleanPo, ignoreCase = true) || it.poNumber.equals(cleanPo, ignoreCase = true) }) {
+                            Toast.makeText(context, "PO Number $cleanPo already exists", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
                         val po = PurchaseOrder(
-                            id = poNumber.trim(),
-                            poNumber = poNumber.trim(),
-                            supplierName = selectedSupplier.trim(),
+                            id = cleanPo,
+                            poNumber = cleanPo,
+                            supplierName = cleanSupplier,
                             orderDate = SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date()),
-                            totalAmount = amount.toDoubleOrNull() ?: 0.0,
+                            totalAmount = (amount.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0),
                             status = "Placed",
                             notes = notes.trim()
                         )
@@ -796,7 +828,7 @@ fun CreatePoModal(
                             onDismiss()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AkOrangeAccent),
                     shape = RoundedCornerShape(10.dp)
                 ) {

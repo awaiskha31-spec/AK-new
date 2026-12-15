@@ -18,9 +18,13 @@ import com.example.data.entity.InventoryStockItem
 import com.example.data.entity.OemPart
 import com.example.data.entity.UploadedPartEntry
 import com.example.data.entity.Vehicle
+import android.app.Application
 import com.example.ai.PlaceholderAiRepository
 import com.example.cloud.FirestoreMappers
+import com.example.cloud.FirestoreSyncManager
 import com.example.cloud.SyncIdGenerator
+import com.example.viewmodel.GarageViewModel
+import com.google.firebase.FirebaseApp
 import com.example.data.entity.PurchaseOrder
 import com.example.data.entity.Supplier
 import com.example.data.entity.UsedCarPart
@@ -1934,6 +1938,54 @@ class ExampleRobolectricTest {
       assertEquals("ZIP+MEDIA", exportPreview.backupFormatType)
     } finally {
       tempFiles.forEach { runCatching { it.delete() } }
+      prefs.edit().clear().commit()
+      db.close()
+    }
+  }
+
+  @Test
+  fun `operator mobile normalization validation and preferences profile persistence work cleanly`() {
+    assertEquals("9876543210", GarageViewModel.normalizeMobileDigits("+91 98765-43210"))
+    assertEquals("9876543210", GarageViewModel.normalizeMobileDigits("09876543210"))
+    assertEquals("9876543210", GarageViewModel.normalizeMobileDigits("9876543210"))
+    assertEquals("98765", GarageViewModel.normalizeMobileDigits("98765"))
+    assertTrue(GarageViewModel.isValidMobileDigits("9876543210"))
+    assertFalse(GarageViewModel.isValidMobileDigits("98765"))
+    assertFalse(GarageViewModel.isValidMobileDigits("98765432101"))
+
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    if (FirebaseApp.getApps(app).isEmpty()) {
+      FirebaseApp.initializeApp(app)
+    }
+    val prefs = app.getSharedPreferences("ak_motors_prefs", Context.MODE_PRIVATE)
+    prefs.edit().clear().commit()
+
+    val db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    try {
+      val syncMgr = FirestoreSyncManager(app, db)
+      syncMgr.setOperatorLabel("Aakash Kalmegh", "9876543210")
+      assertTrue(syncMgr.syncStatus.value.deviceName.contains("Aakash Kalmegh (9876543210)"))
+
+      val vm = GarageViewModel(app)
+      assertEquals(null, vm.operatorProfile.value)
+      assertTrue(vm.saveOperatorProfile("A", "9876543210").isFailure)
+      assertTrue(vm.saveOperatorProfile("Aakash", "12345").isFailure)
+
+      val saved = vm.saveOperatorProfile("  Aakash   Kalmegh ", "+91 9876543210").getOrThrow()
+      assertEquals("Aakash Kalmegh", saved.name)
+      assertEquals("9876543210", saved.mobile)
+      assertEquals(saved, vm.operatorProfile.value)
+      assertEquals("Aakash Kalmegh", prefs.getString("operator_name", ""))
+      assertEquals("9876543210", prefs.getString("operator_mobile", ""))
+      assertTrue(vm.cloudSyncStatus.value.deviceName.contains("Aakash Kalmegh (9876543210)"))
+
+      vm.signOutOperator()
+      assertEquals(null, vm.operatorProfile.value)
+      assertFalse(prefs.contains("operator_name"))
+      assertFalse(prefs.contains("operator_mobile"))
+    } finally {
       prefs.edit().clear().commit()
       db.close()
     }

@@ -51,6 +51,7 @@ fun ThemesScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text("Theme & Color Studio", fontSize = 18.sp, fontWeight = FontWeight.Black) },

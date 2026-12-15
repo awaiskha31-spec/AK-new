@@ -61,6 +61,8 @@ fun DashboardScreen(
     val deletedVehicles by viewModel.deletedVehicles.collectAsStateWithLifecycle()
     val deletedParts by viewModel.deletedParts.collectAsStateWithLifecycle()
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
+    val operatorProfile by viewModel.operatorProfile.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val trashCount = deletedVehicles.size + deletedParts.size
     val glass = LocalGlassTheme.current
 
@@ -116,17 +118,25 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
-                                    text = "$greeting – AK MOTORS",
+                                    text = "$greeting, ${operatorProfile?.name ?: "AK MOTORS"}",
                                     color = Color.White,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Black
+                                    fontSize = 17.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Navsari Ring Road, Amravati • 8788552484",
+                                    text = if (operatorProfile != null) {
+                                        "+91 ${operatorProfile!!.mobile} • AK Motors Amravati"
+                                    } else {
+                                        "Navsari Ring Road, Amravati • 8788552484"
+                                    },
                                     color = Color(0xFFDDD6FE),
-                                    fontSize = 11.sp
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Image(
@@ -169,28 +179,31 @@ fun DashboardScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        val syncBadgeText = when (cloudSyncStatus.status) {
-                            SyncStatusKind.LIVE_SYNCED -> "LIVE 5-DEVICE CLOUD • ${cloudSyncStatus.activeDevicesCount.coerceAtLeast(1)}/${cloudSyncStatus.maxDevices} Phones Synced"
-                            SyncStatusKind.SYNCING, SyncStatusKind.CONNECTING -> "SYNCING WORKSHOP DATA ACROSS PHONES..."
-                            SyncStatusKind.PENDING_APPROVAL -> "PENDING ADMIN APPROVAL • TAP TO REVIEW"
-                            SyncStatusKind.DEVICE_REVOKED -> "DEVICE ACCESS REVOKED BY ADMIN"
-                            SyncStatusKind.ERROR -> "SYNC ATTENTION NEEDED • TAP FOR STATUS"
-                            SyncStatusKind.OFFLINE_OR_IDLE -> "OFFLINE CACHE ACTIVE • AUTO-SYNC READY"
+                        val syncBadgeText = when {
+                            currentUser == null -> "LOCAL MODE ACTIVE • TAP TO CONNECT 5-DEVICE SYNC"
+                            cloudSyncStatus.status == SyncStatusKind.LIVE_SYNCED -> "LIVE 5-DEVICE CLOUD • ${cloudSyncStatus.activeDevicesCount.coerceAtLeast(1)}/${cloudSyncStatus.maxDevices} Phones Synced"
+                            cloudSyncStatus.status == SyncStatusKind.SYNCING || cloudSyncStatus.status == SyncStatusKind.CONNECTING -> "SYNCING WORKSHOP DATA ACROSS PHONES..."
+                            cloudSyncStatus.status == SyncStatusKind.PENDING_APPROVAL -> "PENDING ADMIN APPROVAL • TAP TO REVIEW"
+                            cloudSyncStatus.status == SyncStatusKind.DEVICE_REVOKED -> "DEVICE ACCESS REVOKED BY ADMIN"
+                            cloudSyncStatus.status == SyncStatusKind.ERROR -> "SYNC ATTENTION NEEDED • TAP FOR STATUS"
+                            else -> "OFFLINE CACHE ACTIVE • AUTO-SYNC READY"
                         }
-                        val syncChipTint = when (cloudSyncStatus.status) {
-                            SyncStatusKind.LIVE_SYNCED -> Color(0xFF86EFAC)
-                            SyncStatusKind.SYNCING, SyncStatusKind.CONNECTING -> Color(0xFFFDE047)
-                            SyncStatusKind.DEVICE_REVOKED, SyncStatusKind.ERROR -> Color(0xFFFCA5A5)
+                        val syncChipTint = when {
+                            currentUser == null -> Color(0xFFE9D5FF)
+                            cloudSyncStatus.status == SyncStatusKind.LIVE_SYNCED -> Color(0xFF86EFAC)
+                            cloudSyncStatus.status == SyncStatusKind.SYNCING || cloudSyncStatus.status == SyncStatusKind.CONNECTING -> Color(0xFFFDE047)
+                            cloudSyncStatus.status == SyncStatusKind.DEVICE_REVOKED || cloudSyncStatus.status == SyncStatusKind.ERROR -> Color(0xFFFCA5A5)
                             else -> Color(0xFFE9D5FF)
                         }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .defaultMinSize(minHeight = 40.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = 0.12f))
                                 .border(0.6.dp, syncChipTint.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                 .clickable { viewModel.navigateTo(Screen.Settings) }
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
                                 .testTag("dashboard_cloud_sync_banner"),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -201,14 +214,14 @@ fun DashboardScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.CloudDone,
+                                    imageVector = if (currentUser == null) Icons.Default.PhoneAndroid else Icons.Default.CloudDone,
                                     contentDescription = "Cloud Sync Status",
                                     tint = syncChipTint,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = syncBadgeText,
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = syncChipTint,
                                     maxLines = 1,

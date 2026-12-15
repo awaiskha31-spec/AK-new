@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -486,21 +487,21 @@ private fun UsedCarPartCard(
                         WhatsAppHelper.openWhatsAppMessage(context, part.vendorMobile.ifBlank { null }, inquiry)
                     },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF15803D).copy(alpha = if (glass.isDark) 0.22f else 0.14f))
                 ) {
-                    Icon(Icons.Default.Chat, contentDescription = "WhatsApp Used Part Vendor", tint = if (glass.isDark) Color(0xFF4ADE80) else Color(0xFF15803D), modifier = Modifier.size(17.dp))
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "WhatsApp Used Part Vendor", tint = if (glass.isDark) Color(0xFF4ADE80) else Color(0xFF15803D), modifier = Modifier.size(18.dp))
                 }
 
                 IconButton(
                     onClick = onEdit,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(glass.pillActiveBg)
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit Used Part", tint = AkPurplePrimary, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Default.Edit, contentDescription = "Edit Used Part", tint = AkPurplePrimary, modifier = Modifier.size(18.dp))
                 }
 
                 IconButton(

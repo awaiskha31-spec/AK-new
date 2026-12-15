@@ -21,6 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -272,6 +274,7 @@ fun VehicleDetailScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Row(
                 modifier = Modifier
@@ -693,7 +696,7 @@ fun VehicleDetailScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    Icons.Default.ReceiptLong,
+                                    Icons.AutoMirrored.Filled.ReceiptLong,
                                     contentDescription = "Vehicle Bill",
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
@@ -1876,7 +1879,7 @@ private fun LazyListScope.vehicleEstimatesTabItems(
                         border = androidx.compose.foundation.BorderStroke(1.dp, AkPurplePrimary.copy(alpha = 0.55f)),
                         modifier = Modifier.testTag("estimates_tab_vehicle_bill_btn")
                     ) {
-                        Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(15.dp), tint = AkPurplePrimary)
+                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(15.dp), tint = AkPurplePrimary)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Vehicle Bill", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AkPurplePrimary)
                     }
@@ -2019,7 +2022,7 @@ private fun LazyListScope.vehicleEstimatesTabItems(
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Default.Chat, contentDescription = "Share Estimate on WhatsApp", modifier = Modifier.size(13.dp))
+                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Share Estimate on WhatsApp", modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
                             Text("WhatsApp", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
@@ -2126,7 +2129,7 @@ private fun LazyListScope.vehiclePartsChecklistTabItems(
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("WhatsApp Supplier", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
@@ -2179,7 +2182,7 @@ private fun LazyListScope.vehiclePartsChecklistTabItems(
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, StatusBlueReceived.copy(alpha = 0.5f))
                 ) {
-                    Icon(Icons.Default.FactCheck, contentDescription = null, tint = StatusBlueReceived, modifier = Modifier.size(14.dp))
+                    Icon(Icons.AutoMirrored.Filled.FactCheck, contentDescription = null, tint = StatusBlueReceived, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Received PDF", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = StatusBlueReceived, maxLines = 1)
                 }
@@ -2364,9 +2367,9 @@ private fun LazyListScope.vehiclePartsChecklistTabItems(
                             }
                             IconButton(
                                 onClick = { onReceive(req) },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(38.dp)
                             ) {
-                                Icon(Icons.Default.ReceiptLong, contentDescription = "Receive with Invoice", tint = AkOrangeAccent, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = "Receive with Invoice", tint = AkOrangeAccent, modifier = Modifier.size(18.dp))
                             }
                         } else if (req.receivedQuantity > req.installedQuantity) {
                             val installQty = (req.requiredQuantity - req.installedQuantity).coerceAtLeast(1)
@@ -2392,23 +2395,23 @@ private fun LazyListScope.vehiclePartsChecklistTabItems(
 
                         IconButton(
                             onClick = { onWhatsAppPart(req) },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(Icons.Default.Chat, contentDescription = "WhatsApp Part", tint = Color(0xFF16A34A), modifier = Modifier.size(17.dp))
+                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "WhatsApp Part", tint = Color(0xFF16A34A), modifier = Modifier.size(18.dp))
                         }
 
                         IconButton(
                             onClick = { onEditRequirement(req) },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Part", tint = AkPurplePrimary, modifier = Modifier.size(17.dp))
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Part", tint = AkPurplePrimary, modifier = Modifier.size(18.dp))
                         }
 
                         IconButton(
                             onClick = { onDeleteRequirement(req) },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete Part", tint = Color(0xFFDC2626), modifier = Modifier.size(17.dp))
+                            Icon(Icons.Default.Delete, contentDescription = "Delete Part", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -2670,8 +2673,8 @@ private fun LazyListScope.stageGroupItems(
                             ) {
                                 Text("Mark Received", fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
-                            IconButton(onClick = { onReceive(req) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.ReceiptLong, contentDescription = "Receive Invoice", tint = AkOrangeAccent, modifier = Modifier.size(18.dp))
+                            IconButton(onClick = { onReceive(req) }, modifier = Modifier.size(38.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = "Receive Invoice", tint = AkOrangeAccent, modifier = Modifier.size(18.dp))
                             }
                         } else if (req.receivedQuantity > req.installedQuantity) {
                             val installQty = (req.requiredQuantity - req.installedQuantity).coerceAtLeast(1)
@@ -2890,11 +2893,12 @@ fun ReceivePartsModal(
     val context = LocalContext.current
     val remaining = (requirement.requiredQuantity - requirement.receivedQuantity).coerceAtLeast(1)
 
+    val todayFormatted = remember { SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date()) }
     var newQuantity by remember { mutableStateOf(remaining.toString()) }
     var supplier by remember { mutableStateOf(requirement.preferredSupplier.ifEmpty { "Amravati Auto Spares" }) }
     var invoiceNumber by remember { mutableStateOf("") }
-    var invoiceDate by remember { mutableStateOf("Today") }
-    var actualReceivedDate by remember { mutableStateOf("Today") }
+    var invoiceDate by remember { mutableStateOf(todayFormatted) }
+    var actualReceivedDate by remember { mutableStateOf(todayFormatted) }
     var purchasePrice by remember { mutableStateOf(requirement.purchasePrice.toString()) }
     var condition by remember { mutableStateOf("Good") }
     var remarks by remember { mutableStateOf("") }
@@ -2914,8 +2918,10 @@ fun ReceivePartsModal(
 
                 OutlinedTextField(
                     value = newQuantity,
-                    onValueChange = { newQuantity = it },
+                    onValueChange = { newQuantity = it.filter(Char::isDigit) },
                     label = { Text("New Receiving Qty") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp)
                 )
@@ -2924,6 +2930,7 @@ fun ReceivePartsModal(
                     value = supplier,
                     onValueChange = { supplier = it },
                     label = { Text("Supplier Name") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp)
                 )
@@ -2933,13 +2940,16 @@ fun ReceivePartsModal(
                         value = invoiceNumber,
                         onValueChange = { invoiceNumber = it },
                         label = { Text("Invoice No.") },
+                        singleLine = true,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp)
                     )
                     OutlinedTextField(
                         value = purchasePrice,
-                        onValueChange = { purchasePrice = it },
+                        onValueChange = { purchasePrice = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("Rate (₹)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp)
                     )
@@ -2955,8 +2965,12 @@ fun ReceivePartsModal(
 
                 Button(
                     onClick = {
-                        val qty = newQuantity.toIntOrNull() ?: 1
-                        val price = purchasePrice.toDoubleOrNull() ?: requirement.purchasePrice
+                        val qty = (newQuantity.toIntOrNull() ?: 0)
+                        if (qty <= 0) {
+                            Toast.makeText(context, "Enter a valid quantity (1 or more)", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val price = (purchasePrice.toDoubleOrNull() ?: requirement.purchasePrice).coerceAtLeast(0.0)
                         viewModel.receiveParts(
                             requirementId = requirement.id,
                             vehicleId = requirement.vehicleId,
@@ -3302,8 +3316,10 @@ fun AddCustomerPaymentModal(
 
                 OutlinedTextField(
                     value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Amount Received (₹)") },
+                    onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Amount Received (₹) *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp)
                 )
@@ -3312,6 +3328,7 @@ fun AddCustomerPaymentModal(
                     value = receiptNumber,
                     onValueChange = { receiptNumber = it },
                     label = { Text("Receipt / Ref Number") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp)
                 )
@@ -3320,6 +3337,7 @@ fun AddCustomerPaymentModal(
                     value = mode,
                     onValueChange = { mode = it },
                     label = { Text("Payment Mode (UPI, Cash, Bank Transfer)") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp)
                 )
@@ -3327,21 +3345,26 @@ fun AddCustomerPaymentModal(
                 Button(
                     onClick = {
                         val amt = amount.toDoubleOrNull() ?: 0.0
+                        if (amt <= 0.0) {
+                            Toast.makeText(context, "Enter a valid payment amount above ₹0", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val todayStr = SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date())
                         viewModel.addCustomerPayment(
                             CustomerPayment(
                                 vehicleId = vehicleId,
                                 vehicleRegistration = vehicleReg,
                                 amount = amt,
-                                date = "Today",
-                                paymentMode = mode,
-                                receiptNumber = receiptNumber,
-                                notes = notes
+                                date = todayStr,
+                                paymentMode = mode.trim().ifBlank { "Cash" },
+                                receiptNumber = receiptNumber.trim(),
+                                notes = notes.trim()
                             )
                         )
                         Toast.makeText(context, "Payment recorded", Toast.LENGTH_SHORT).show()
                         onDismiss()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = StatusGreenInstalled),
                     shape = RoundedCornerShape(10.dp)
                 ) {

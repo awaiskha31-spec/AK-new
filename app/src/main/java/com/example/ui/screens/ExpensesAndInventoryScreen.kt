@@ -75,7 +75,7 @@ fun ExpensesAndInventoryScreen(
     val showLowStockOnly by viewModel.inventoryShowLowStockOnly.collectAsStateWithLifecycle()
     val glass = LocalGlassTheme.current
 
-    var selectedTab by remember { mutableStateOf(initialTab) }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
 
     // Inventory tab filters & dialogs
     var stockSearchQuery by remember { mutableStateOf("") }
@@ -201,6 +201,7 @@ fun ExpensesAndInventoryScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {

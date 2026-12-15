@@ -59,6 +59,11 @@ sealed class Screen {
     data class PdfPreview(val file: File, val title: String) : Screen()
 }
 
+data class OperatorProfile(
+    val name: String,
+    val mobile: String
+)
+
 data class DashboardKpiStats(
     val totalVehicles: Int = 0,
     val purchasedVehicles: Int = 0,
@@ -78,6 +83,24 @@ data class DashboardKpiStats(
 )
 
 class GarageViewModel(application: Application) : AndroidViewModel(application) {
+
+    companion object {
+        const val PREF_OPERATOR_NAME = "operator_name"
+        const val PREF_OPERATOR_MOBILE = "operator_mobile"
+
+        fun normalizeMobileDigits(raw: String): String {
+            val digits = raw.filter(Char::isDigit)
+            return when {
+                digits.length == 12 && digits.startsWith("91") -> digits.drop(2)
+                digits.length == 11 && digits.startsWith("0") -> digits.drop(1)
+                else -> digits.take(10)
+            }
+        }
+
+        fun isValidMobileDigits(digits: String): Boolean {
+            return digits.length == 10 && digits.all(Char::isDigit)
+        }
+    }
 
     private val repository: GarageRepository
     private val prefs = application.getSharedPreferences("ak_motors_prefs", Context.MODE_PRIVATE)
@@ -166,6 +189,19 @@ class GarageViewModel(application: Application) : AndroidViewModel(application) 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    private fun readOperatorProfileFromPrefs(): OperatorProfile? {
+        val name = prefs.getString(PREF_OPERATOR_NAME, "").orEmpty().trim()
+        val mobile = normalizeMobileDigits(prefs.getString(PREF_OPERATOR_MOBILE, "").orEmpty())
+        return if (name.length >= 2 && isValidMobileDigits(mobile)) {
+            OperatorProfile(name = name, mobile = mobile)
+        } else {
+            null
+        }
+    }
+
+    private val _operatorProfile = MutableStateFlow(readOperatorProfileFromPrefs())
+    val operatorProfile: StateFlow<OperatorProfile?> = _operatorProfile.asStateFlow()
+
     init {
         val db = AppDatabase.getDatabase(application)
         repository = GarageRepository(db, db.garageDao())
@@ -174,6 +210,10 @@ class GarageViewModel(application: Application) : AndroidViewModel(application) 
         cloudSyncStatus = firestoreSyncManager.syncStatus
         workspaceDevices = firestoreSyncManager.workspaceDevices
         workspaceInvites = firestoreSyncManager.workspaceInvites
+
+        _operatorProfile.value?.let { op ->
+            firestoreSyncManager.setOperatorLabel(op.name, op.mobile)
+        }
 
         viewModelScope.launch {
             currentUser.collectLatest { user ->
@@ -184,6 +224,34 @@ class GarageViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    fun saveOperatorProfile(rawName: String, rawMobile: String): Result<OperatorProfile> {
+        val cleanName = rawName.trim().replace(Regex("\\s+"), " ")
+        val cleanMobile = normalizeMobileDigits(rawMobile)
+        if (cleanName.length < 2) {
+            return Result.failure(IllegalArgumentException("Please enter staff / owner full name (min 2 letters)"))
+        }
+        if (!isValidMobileDigits(cleanMobile)) {
+            return Result.failure(IllegalArgumentException("Please enter a valid 10-digit mobile number"))
+        }
+        prefs.edit()
+            .putString(PREF_OPERATOR_NAME, cleanName)
+            .putString(PREF_OPERATOR_MOBILE, cleanMobile)
+            .apply()
+        val profile = OperatorProfile(name = cleanName, mobile = cleanMobile)
+        _operatorProfile.value = profile
+        firestoreSyncManager.setOperatorLabel(cleanName, cleanMobile)
+        return Result.success(profile)
+    }
+
+    fun signOutOperator() {
+        prefs.edit()
+            .remove(PREF_OPERATOR_NAME)
+            .remove(PREF_OPERATOR_MOBILE)
+            .apply()
+        _operatorProfile.value = null
+        _screenStack.value = listOf(Screen.Dashboard)
     }
 
     fun attemptAutoSignIn(activityContext: Context) {
@@ -244,7 +312,6 @@ class GarageViewModel(application: Application) : AndroidViewModel(application) 
                     firestoreSyncManager.detachAllListeners()
                 }
             }
-            _screenStack.value = listOf(Screen.Dashboard)
             onDone?.invoke()
         }
     }
@@ -520,6 +587,11 @@ class GarageViewModel(application: Application) : AndroidViewModel(application) 
             tintSystemBars = prefs.getBoolean("tint_system_bars", false)
         )
         _lockTimeoutMs.value = AppLockHelper.getLockTimeoutMs(prefs)
+        val restoredOp = readOperatorProfileFromPrefs()
+        _operatorProfile.value = restoredOp
+        if (restoredOp != null) {
+            firestoreSyncManager.setOperatorLabel(restoredOp.name, restoredOp.mobile)
+        }
     }
 
     // Vehicle Specific Queries

@@ -55,16 +55,9 @@ class MainActivity : FragmentActivity() {
             val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
             val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsStateWithLifecycle()
             val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
-            val isSigningIn by viewModel.isSigningIn.collectAsStateWithLifecycle()
-            val authError by viewModel.authError.collectAsStateWithLifecycle()
+            val operatorProfile by viewModel.operatorProfile.collectAsStateWithLifecycle()
             val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
-
-            LaunchedEffect(currentUser?.uid) {
-                if (currentUser == null) {
-                    viewModel.attemptAutoSignIn(context)
-                }
-            }
 
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -110,25 +103,27 @@ class MainActivity : FragmentActivity() {
                     onDispose {}
                 }
 
-                val signedInUser = currentUser
-                if (signedInUser == null) {
+                val activeOperator = operatorProfile
+                if (activeOperator == null) {
                     AuthScreen(
-                        isSigningIn = isSigningIn,
-                        authError = authError,
-                        onGoogleSignIn = { viewModel.signInWithGoogle(context) },
-                        onDismissError = { viewModel.clearAuthError() }
+                        onSubmitOperator = { name, mobile ->
+                            viewModel.saveOperatorProfile(name, mobile)
+                        }
                     )
                 } else if (
-                    cloudSyncStatus.status == SyncStatusKind.PENDING_APPROVAL ||
-                    cloudSyncStatus.status == SyncStatusKind.DEVICE_REVOKED
+                    currentUser != null && (
+                        cloudSyncStatus.status == SyncStatusKind.PENDING_APPROVAL ||
+                        cloudSyncStatus.status == SyncStatusKind.DEVICE_REVOKED
+                    )
                 ) {
                     WorkspaceAccessGateScreen(
                         syncStatus = cloudSyncStatus,
                         onRetrySync = { viewModel.syncNow() },
-                        onSignOut = { viewModel.signOut() }
+                        onSignOut = { viewModel.signInWithGoogle(context) },
+                        onContinueOffline = { viewModel.signOut() }
                     )
                 } else {
-                    key(signedInUser.uid) {
+                    key(activeOperator.mobile) {
                         // Back navigation handler
                         BackHandler(enabled = !isAppLocked && currentScreen !is Screen.Dashboard) {
                             viewModel.navigateBack()
@@ -207,6 +202,7 @@ class MainActivity : FragmentActivity() {
                                         .fillMaxSize()
                                         .background(glass.backgroundBrush)
                                         .padding(innerPadding)
+                                        .consumeWindowInsets(innerPadding)
                                 ) {
                                     AnimatedContent(
                                         targetState = currentScreen,

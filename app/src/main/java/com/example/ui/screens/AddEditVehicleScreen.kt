@@ -366,6 +366,7 @@ fun AddEditVehicleScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -1084,8 +1085,9 @@ fun AddEditVehicleScreen(
                     ) {
                         OutlinedTextField(
                             value = purchaseAmount,
-                            onValueChange = { purchaseAmount = it },
+                            onValueChange = { input -> purchaseAmount = input.filter { it.isDigit() || it == '.' } },
                             label = { Text("Purchase Amount (₹)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1.2f).testTag("purchase_amount_input"),
                             shape = RoundedCornerShape(10.dp),
                             singleLine = true
@@ -1114,8 +1116,9 @@ fun AddEditVehicleScreen(
                         )
                         OutlinedTextField(
                             value = sellerMobile,
-                            onValueChange = { sellerMobile = it },
+                            onValueChange = { input -> sellerMobile = input.filter { it.isDigit() || it == '+' }.take(13) },
                             label = { Text("Seller Mobile") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
                             singleLine = true
@@ -1234,7 +1237,7 @@ fun AddEditVehicleScreen(
                         Toast.makeText(context, "This registration number already exists!", Toast.LENGTH_LONG).show()
                         return@Button
                     }
-                    val pAmount = purchaseAmount.toDoubleOrNull() ?: 0.0
+                    val pAmount = (purchaseAmount.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
 
                     val vehicle = Vehicle(
                         id = autoId.trim(),

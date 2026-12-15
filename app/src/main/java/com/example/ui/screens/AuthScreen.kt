@@ -7,29 +7,45 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.OfflineBolt
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,33 +53,49 @@ import com.example.R
 import com.example.cloud.CloudSyncStatus
 import com.example.cloud.SyncStatusKind
 import com.example.ui.components.GlassCard
+import com.example.ui.theme.AkMonoFamily
 import com.example.ui.theme.LocalGlassTheme
 import com.example.ui.theme.StatusGreenInstalled
 import com.example.ui.theme.StatusRedPending
 import com.example.ui.theme.StatusYellowOrdered
+import com.example.viewmodel.GarageViewModel
 
 @Composable
 fun AuthScreen(
-    isSigningIn: Boolean,
-    authError: String?,
-    onGoogleSignIn: () -> Unit,
-    onDismissError: () -> Unit,
+    initialName: String = "",
+    initialMobile: String = "",
+    onSubmitOperator: (name: String, mobile: String) -> Result<*>,
     modifier: Modifier = Modifier
 ) {
     val glass = LocalGlassTheme.current
-    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+
+    var fullName by remember(initialName) { mutableStateOf(initialName) }
+    var mobileNumber by remember(initialMobile) {
+        mutableStateOf(GarageViewModel.normalizeMobileDigits(initialMobile))
+    }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        focusManager.clearFocus()
+        val result = onSubmitOperator(fullName, mobileNumber)
+        result.onFailure { err ->
+            validationError = err.message ?: "Enter your name and 10-digit mobile number"
+        }
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(glass.backgroundBrush)
             .systemBarsPadding()
+            .imePadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -81,16 +113,16 @@ fun AuthScreen(
                             painter = painterResource(id = R.drawable.ic_ak_motors_logo),
                             contentDescription = stringResource(id = R.string.auth_title),
                             modifier = Modifier
-                                .size(92.dp)
+                                .size(86.dp)
                                 .clip(RoundedCornerShape(24.dp))
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
                         text = stringResource(id = R.string.auth_title),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Black,
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center
@@ -108,7 +140,7 @@ fun AuthScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Devices,
+                                imageVector = Icons.Default.Badge,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(16.dp)
@@ -122,11 +154,13 @@ fun AuthScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
+                    // Primary Staff Name + 10-Digit Mobile Form Card
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp)
+                        shape = RoundedCornerShape(22.dp),
+                        elevation = 4.dp
                     ) {
                         Column(
                             modifier = Modifier
@@ -134,87 +168,182 @@ fun AuthScreen(
                                 .padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "STAFF & OPERATOR LOGIN",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Black,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Text(
+                                    text = "No Google Sign-In required. Enter your name & mobile number to start working immediately.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = glass.subtleText
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = fullName,
+                                onValueChange = { input ->
+                                    fullName = input
+                                    validationError = null
+                                },
+                                label = { Text("Full Name *") },
+                                placeholder = { Text("e.g. Arif Khan") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Words,
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("operator_name_input")
+                            )
+
+                            OutlinedTextField(
+                                value = mobileNumber,
+                                onValueChange = { input ->
+                                    val digits = input.filter(Char::isDigit).take(10)
+                                    mobileNumber = digits
+                                    validationError = null
+                                },
+                                label = { Text("10-Digit Mobile Number *") },
+                                placeholder = { Text("9876543210") },
+                                prefix = {
+                                    Text(
+                                        text = "+91 ",
+                                        fontFamily = AkMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Phone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                supportingText = {
+                                    Text(
+                                        text = "${mobileNumber.length}/10 digits",
+                                        fontFamily = AkMonoFamily,
+                                        color = if (mobileNumber.length == 10) StatusGreenInstalled else glass.subtleText
+                                    )
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Phone,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { submit() }
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("operator_mobile_input")
+                            )
+
+                            if (!validationError.isNullOrBlank()) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = glass.dangerCardBg,
+                                    border = BorderStroke(1.dp, StatusRedPending.copy(alpha = 0.45f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ErrorOutline,
+                                            contentDescription = null,
+                                            tint = StatusRedPending,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = validationError!!,
+                                            color = StatusRedPending,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = { submit() },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("operator_login_button")
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.auth_operator_cta),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             AuthHighlightRow(
-                                icon = Icons.Default.Sync,
+                                icon = Icons.Default.OfflineBolt,
                                 tint = MaterialTheme.colorScheme.primary,
-                                title = "Instant Live Sync",
+                                title = "Instant Offline & Local Mode",
                                 subtitle = stringResource(id = R.string.auth_feature_sync)
                             )
                             HorizontalDivider(color = glass.cardBorder)
                             AuthHighlightRow(
                                 icon = Icons.Default.CloudDone,
                                 tint = StatusGreenInstalled,
-                                title = "One Central Workshop Database",
+                                title = "Complete Workshop ERP",
                                 subtitle = stringResource(id = R.string.auth_feature_shared)
                             )
                             HorizontalDivider(color = glass.cardBorder)
                             AuthHighlightRow(
-                                icon = Icons.Default.Lock,
+                                icon = Icons.Default.Devices,
                                 tint = MaterialTheme.colorScheme.secondary,
-                                title = "Multi-Phone Access Control",
-                                subtitle = stringResource(id = R.string.auth_feature_security)
-                            )
-                        }
-                    }
-
-                    if (!authError.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = glass.dangerCardBg,
-                            border = BorderStroke(1.dp, StatusRedPending.copy(alpha = 0.4f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = authError,
-                                    color = StatusRedPending,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = onDismissError) {
-                                    Text("OK")
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Button(
-                        onClick = onGoogleSignIn,
-                        enabled = !isSigningIn,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 54.dp)
-                            .testTag("google_sign_in_button")
-                    ) {
-                        if (isSigningIn) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.2.dp
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(id = R.string.auth_signing_in),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(id = R.string.auth_sign_in_google),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold
+                                title = "Optional 5-Device Live Sync",
+                                subtitle = "Connect Google Sync anytime from Settings → Team & 5-Device Sync."
                             )
                         }
                     }
@@ -222,8 +351,8 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "Sign in with your AK MOTORS workshop Google account or an invited staff Gmail across all 5 phones.",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Navsari Ring Road, Amravati • Helpline: 8788552484",
+                        style = MaterialTheme.typography.labelSmall,
                         color = glass.subtleText,
                         textAlign = TextAlign.Center
                     )
@@ -238,6 +367,7 @@ fun WorkspaceAccessGateScreen(
     syncStatus: CloudSyncStatus,
     onRetrySync: () -> Unit,
     onSignOut: () -> Unit,
+    onContinueOffline: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val glass = LocalGlassTheme.current
@@ -298,7 +428,7 @@ fun WorkspaceAccessGateScreen(
 
                     Text(
                         text = syncStatus.pendingError
-                            ?: "Please ask the AK MOTORS workshop administrator to approve this Google account or mobile device.",
+                            ?: "Please ask the AK MOTORS workshop administrator to approve this Google account or continue offline in Local Mode.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = glass.subtleText,
                         textAlign = TextAlign.Center
@@ -339,6 +469,19 @@ fun WorkspaceAccessGateScreen(
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(id = R.string.gate_retry_sync), fontWeight = FontWeight.Bold)
+                    }
+
+                    FilledTonalButton(
+                        onClick = onContinueOffline,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("gate_continue_offline_button"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Default.WifiOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(id = R.string.gate_continue_offline), fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedButton(
