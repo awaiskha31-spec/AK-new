@@ -20,11 +20,11 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Set up Temurin Java 21
+      - name: Set up Temurin Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - name: Verify Java environment
         shell: bash
@@ -93,14 +93,13 @@ jobs:
 
           mkdir -p "$SDK_ROOT/licenses"
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-          
-          # Install API 36 platforms and build tools
+
+          # Install and verify Android API 36 platforms and build tools
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0" || true
-          
-          # Attempt API 36.1 installation if available
+
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --channel=3 "platforms;android-36.1" >/dev/null 2>&1 || \
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36.1" >/dev/null 2>&1 || true
 
@@ -154,8 +153,9 @@ jobs:
           GRADLE_OPTS: "-Djava.awt.headless=true"
         run: |
           set -euo pipefail
-          rm -f local.properties
-          gradle :app:assembleDebug \
+          chmod +x ./gradlew
+          test -f .env || cp .env.example .env || touch .env
+          ./gradlew :app:assembleDebug \
             --stacktrace \
             --no-daemon \
             --max-workers=2 \
@@ -229,7 +229,6 @@ jobs:
 
       - name: Publish APK to GitHub Releases
         id: publish_release
-        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -255,6 +254,7 @@ jobs:
           - Workflow Run Attempt: ${GITHUB_RUN_ATTEMPT}
           - Source Commit SHA: ${GITHUB_SHA}
           - Purpose: Testing build only (not a Google Play Store release).
+          - Signing: Signed with debug keystore.
           EOF
           )
 
@@ -298,7 +298,6 @@ jobs:
               echo ""
               echo "- **Status:** APK Build Succeeded!"
               echo "- **Download APK:** \`app-debug-apk\` is available under the **Artifacts** section of this GitHub Actions run."
-              echo "- **GitHub Release Note:** GitHub Release could not be created directly (ensure GitHub Repo -> Settings -> Actions -> General -> Workflow permissions is set to 'Read and write permissions')."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             {
