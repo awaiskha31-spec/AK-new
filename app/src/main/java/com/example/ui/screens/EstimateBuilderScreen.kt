@@ -13,9 +13,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -49,8 +51,12 @@ import com.example.ui.components.AkmPullToRefreshBox
 import com.example.ui.components.GlassCard
 import com.example.ui.components.rememberImageSourcePicker
 import com.example.ui.theme.*
+import com.example.util.EstimateAuditResult
 import com.example.util.EstimateDraftHelper
 import com.example.util.EstimateDraftSnapshot
+import com.example.util.EstimateIssueSeverity
+import com.example.util.EstimateIssueType
+import com.example.util.EstimateRowIssue
 import com.example.util.PartsDocumentHelper
 import com.example.util.SinglePriceEstimateRow
 import com.example.util.WhatsAppHelper
@@ -240,6 +246,7 @@ fun EstimateBuilderScreen(
     var showManualPartModal by remember { mutableStateOf(false) }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var showMissingRateOnly by remember { mutableStateOf(false) }
+    var showIssuesOnly by remember { mutableStateOf(false) }
     var oemSearchQuery by remember { mutableStateOf("") }
     var partSearchQuery by remember { mutableStateOf("") }
     var savedEstimate by remember { mutableStateOf<Estimate?>(null) }
@@ -247,10 +254,15 @@ fun EstimateBuilderScreen(
     var batchToDelete by remember { mutableStateOf<UploadedPartsBatch?>(null) }
 
     fun buildCurrentEstimateSnapshot(): Estimate {
-        val estId = estimateNumber.trim().ifEmpty { "AKM_EST_DRAFT" }
+        val estId = if (isEditingExisting && !estimateId.isNullOrBlank()) {
+            estimateId
+        } else {
+            estimateNumber.trim().ifEmpty { "AKM_EST_DRAFT" }
+        }
+        val displayNumber = estimateNumber.trim().ifEmpty { estId }
         return Estimate(
             id = estId,
-            estimateNumber = estId,
+            estimateNumber = displayNumber,
             vehicleId = currentVehicle?.id ?: selectedVehicleId,
             registrationNumber = currentVehicle?.registrationNumber ?: "MH27",
             makeAndModel = currentVehicle?.let { "${it.make} ${it.model}" } ?: "Workshop Vehicle",
@@ -259,12 +271,12 @@ fun EstimateBuilderScreen(
             customerMobile = customerMobile.trim(),
             estimateDate = estimateDate.trim(),
             estimateStatus = estimateStatus,
-            labourCharges = labourCharges.toDoubleOrNull() ?: 0.0,
-            dentingCharges = dentingCharges.toDoubleOrNull() ?: 0.0,
-            paintingCharges = paintingCharges.toDoubleOrNull() ?: 0.0,
-            mechanicalCharges = mechanicalCharges.toDoubleOrNull() ?: 0.0,
-            otherCharges = otherCharges.toDoubleOrNull() ?: 0.0,
-            discount = discount.toDoubleOrNull() ?: 0.0,
+            labourCharges = (labourCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0),
+            dentingCharges = (dentingCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0),
+            paintingCharges = (paintingCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0),
+            mechanicalCharges = (mechanicalCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0),
+            otherCharges = (otherCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0),
+            discount = (discount.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0),
             internalRemarks = remarks.trim()
         )
     }
@@ -324,7 +336,7 @@ fun EstimateBuilderScreen(
                         oemNumber = entry.oemNumber,
                         quality = extractedQuality,
                         quantity = entry.quantity.coerceAtLeast(1),
-                        rate = if (entry.rate % 1.0 == 0.0) entry.rate.toInt().toString() else entry.rate.toString(),
+                        rate = formatCleanNumber(entry.rate),
                         uploadedBatchId = batch.id,
                         uploadedEntryId = entry.id,
                         isVor = PdfGenerator.isItemVor(cleanPartName, entry.oemNumber, requirementVorKeys)
@@ -434,8 +446,8 @@ fun EstimateBuilderScreen(
                             partName = cleanName,
                             oemNumber = itm.oemNumber,
                             quality = itemQuality.ifBlank { entryQuality },
-                            quantity = itm.quantity,
-                            rate = if (priceVal % 1.0 == 0.0) priceVal.toInt().toString() else priceVal.toString(),
+                            quantity = itm.quantity.coerceAtLeast(1),
+                            rate = formatCleanNumber(priceVal),
                             uploadedBatchId = matchingEntry?.batchId,
                             uploadedEntryId = matchingEntry?.id,
                             isVor = itemIsVor
@@ -503,13 +515,23 @@ fun EstimateBuilderScreen(
     val mergeableDuplicateCount by remember {
         derivedStateOf { EstimateDraftHelper.countMergeableDuplicateRows(items.toList()) }
     }
+    val estimateAudit by remember(currentVehicle?.make, currentVehicle?.model, oemParts) {
+        derivedStateOf {
+            EstimateDraftHelper.auditEstimateRows(
+                rows = items.toList(),
+                vehicleMake = currentVehicle?.make.orEmpty(),
+                vehicleModel = currentVehicle?.model.orEmpty(),
+                oemParts = oemParts
+            )
+        }
+    }
 
-    val labourNum = labourCharges.toDoubleOrNull() ?: 0.0
-    val dentingNum = dentingCharges.toDoubleOrNull() ?: 0.0
-    val paintingNum = paintingCharges.toDoubleOrNull() ?: 0.0
-    val mechanicalNum = mechanicalCharges.toDoubleOrNull() ?: 0.0
-    val otherNum = otherCharges.toDoubleOrNull() ?: 0.0
-    val discountNum = discount.toDoubleOrNull() ?: 0.0
+    val labourNum = (labourCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+    val dentingNum = (dentingCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+    val paintingNum = (paintingCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+    val mechanicalNum = (mechanicalCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+    val otherNum = (otherCharges.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+    val discountNum = (discount.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
 
     val workshopChargesTotal = labourNum + dentingNum + paintingNum + mechanicalNum + otherNum
     val rawSubtotal = partsTotalAmount + workshopChargesTotal
@@ -602,19 +624,56 @@ fun EstimateBuilderScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${items.size} Parts ($totalPartsQty qty) • Parts ${PdfGenerator.formatInr(partsTotalAmount)}",
                             fontSize = 10.5.sp,
                             color = glass.subtleText,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "Grand Total: ${PdfGenerator.formatInr(grandEstimateTotal)}",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Grand Total: ${PdfGenerator.formatInr(grandEstimateTotal)}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            val dupCnt = estimateAudit.duplicateRowKeys.size
+                            val misCnt = estimateAudit.mismatchRowKeys.size
+                            if (dupCnt > 0 || misCnt > 0) {
+                                val badgeSummary = buildList {
+                                    if (dupCnt > 0) add("$dupCnt Dup")
+                                    if (misCnt > 0) add("$misCnt Mismatch")
+                                }.joinToString(" • ")
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (misCnt > 0) Color(0xFFDC2626) else AkOrangeAccent)
+                                        .clickable {
+                                            showIssuesOnly = true
+                                            showMissingRateOnly = false
+                                            coroutineScope.launch {
+                                                listState.animateScrollToItem(4.coerceAtMost((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)))
+                                            }
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .testTag("estimate_sticky_issues_pill")
+                                ) {
+                                    Text(
+                                        text = "⚠ $badgeSummary",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                     FilledTonalButton(
                         onClick = {
@@ -625,7 +684,9 @@ fun EstimateBuilderScreen(
                         },
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(34.dp)
                     ) {
                         Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -1225,53 +1286,97 @@ fun EstimateBuilderScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
+                        LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
                         ) {
-                            FilterChip(
-                                selected = !showMissingRateOnly,
-                                onClick = { showMissingRateOnly = false },
-                                label = { Text("All (${items.size})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                            )
-                            if (zeroRateCount > 0 || showMissingRateOnly) {
+                            item(key = "filter_all") {
                                 FilterChip(
-                                    selected = showMissingRateOnly,
-                                    onClick = { showMissingRateOnly = !showMissingRateOnly },
-                                    label = { Text("Missing ($zeroRateCount)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = StatusRedPending,
-                                        selectedLabelColor = Color.White
-                                    )
+                                    selected = !showMissingRateOnly && !showIssuesOnly,
+                                    onClick = {
+                                        showMissingRateOnly = false
+                                        showIssuesOnly = false
+                                    },
+                                    label = { Text("All (${items.size})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                                 )
                             }
+                            if (estimateAudit.totalIssueRowCount > 0 || showIssuesOnly) {
+                                item(key = "filter_issues") {
+                                    FilterChip(
+                                        selected = showIssuesOnly,
+                                        onClick = {
+                                            showIssuesOnly = !showIssuesOnly
+                                            if (showIssuesOnly) showMissingRateOnly = false
+                                        },
+                                        label = {
+                                            Text(
+                                                "Issues (${estimateAudit.totalIssueRowCount})",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.WarningAmber,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFFDC2626),
+                                            selectedLabelColor = Color.White,
+                                            selectedLeadingIconColor = Color.White
+                                        ),
+                                        modifier = Modifier.testTag("estimate_filter_issues_chip")
+                                    )
+                                }
+                            }
+                            if (zeroRateCount > 0 || showMissingRateOnly) {
+                                item(key = "filter_missing") {
+                                    FilterChip(
+                                        selected = showMissingRateOnly,
+                                        onClick = {
+                                            showMissingRateOnly = !showMissingRateOnly
+                                            if (showMissingRateOnly) showIssuesOnly = false
+                                        },
+                                        label = { Text("Missing ($zeroRateCount)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = StatusRedPending,
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
                             if (mergeableDuplicateCount > 0) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        recordUndo()
-                                        val (merged, collapsed) = EstimateDraftHelper.mergeExistingDuplicates(items.toList())
-                                        items.clear()
-                                        items.addAll(merged)
-                                        Toast.makeText(
-                                            context,
-                                            "Merged $collapsed duplicate row(s)",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = AkOrangeAccent.copy(alpha = 0.18f),
-                                        contentColor = AkOrangeAccent
-                                    ),
-                                    modifier = Modifier
-                                        .height(32.dp)
-                                        .testTag("estimate_merge_duplicates_btn")
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.MergeType, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text("Merge ($mergeableDuplicateCount)", fontSize = 10.5.sp, fontWeight = FontWeight.Black)
+                                item(key = "merge_btn") {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            recordUndo()
+                                            val (merged, collapsed) = EstimateDraftHelper.mergeExistingDuplicates(items.toList())
+                                            items.clear()
+                                            items.addAll(merged)
+                                            Toast.makeText(
+                                                context,
+                                                "Merged $collapsed duplicate row(s)",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = AkOrangeAccent.copy(alpha = 0.18f),
+                                            contentColor = AkOrangeAccent
+                                        ),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .height(34.dp)
+                                            .testTag("estimate_merge_duplicates_btn")
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.MergeType, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text("Merge ($mergeableDuplicateCount)", fontSize = 10.5.sp, fontWeight = FontWeight.Black)
+                                    }
                                 }
                             }
                         }
@@ -1283,6 +1388,112 @@ fun EstimateBuilderScreen(
                                 Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFFDC2626))
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text("Clear All", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                            }
+                        }
+                    }
+
+                    // Prominent Duplicate & Mismatch Alert Banner
+                    val dupRowCount = estimateAudit.duplicateRowKeys.size
+                    val mismatchRowCount = estimateAudit.mismatchRowKeys.size
+                    if (dupRowCount > 0 || mismatchRowCount > 0) {
+                        val isErrorSeverity = estimateAudit.hasBlockingOrCriticalMismatch
+                        val bannerBorder = if (isErrorSeverity) Color(0xFFDC2626) else AkOrangeAccent
+                        val bannerBg = if (isErrorSeverity) {
+                            if (glass.isDark) Color(0xFFDC2626).copy(alpha = 0.16f) else Color(0xFFFEF2F2)
+                        } else {
+                            if (glass.isDark) AkOrangeAccent.copy(alpha = 0.16f) else Color(0xFFFFF7ED)
+                        }
+                        val bannerTextColor = if (isErrorSeverity) {
+                            if (glass.isDark) Color(0xFFFCA5A5) else Color(0xFF991B1B)
+                        } else {
+                            if (glass.isDark) Color(0xFFFDBA74) else Color(0xFF9A3412)
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("estimate_audit_banner"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = bannerBg,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, bannerBorder.copy(alpha = 0.6f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (isErrorSeverity) Icons.Default.ErrorOutline else Icons.Default.WarningAmber,
+                                        contentDescription = "Duplicate or Mismatch Warning",
+                                        tint = bannerBorder,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        val headline = buildList {
+                                            if (dupRowCount > 0) add("$dupRowCount Duplicate Row(s)")
+                                            if (mismatchRowCount > 0) add("$mismatchRowCount Mismatch / Conflict(s)")
+                                        }.joinToString(" • ")
+                                        Text(
+                                            text = headline,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = bannerTextColor
+                                        )
+                                        Text(
+                                            text = "Duplicate parts, vehicle/OEM mismatches, or conflicting rates are highlighted on the cards below.",
+                                            fontSize = 10.5.sp,
+                                            color = glass.subtleText
+                                        )
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (mergeableDuplicateCount > 0) {
+                                        Button(
+                                            onClick = {
+                                                recordUndo()
+                                                val (merged, collapsed) = EstimateDraftHelper.mergeExistingDuplicates(items.toList())
+                                                items.clear()
+                                                items.addAll(merged)
+                                                Toast.makeText(
+                                                    context,
+                                                    "Merged $collapsed duplicate row(s)",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = AkOrangeAccent),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.MergeType, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Merge Duplicates", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            showIssuesOnly = !showIssuesOnly
+                                            if (showIssuesOnly) showMissingRateOnly = false
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, bannerBorder.copy(alpha = 0.65f)),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Text(
+                                            text = if (showIssuesOnly) "Show All Parts" else "Filter Issues Only",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = bannerTextColor
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1315,17 +1526,33 @@ fun EstimateBuilderScreen(
                     row.oemNumber.contains(partSearchQuery, ignoreCase = true) ||
                     row.quality.contains(partSearchQuery, ignoreCase = true)
                 val matchesRate = !showMissingRateOnly || (row.rate.toDoubleOrNull() ?: 0.0) <= 0.0
-                if (matchesSearch && matchesRate) idx to row else null
+                val matchesIssues = !showIssuesOnly || row.rowKey in estimateAudit.issueRowKeys
+                if (matchesSearch && matchesRate && matchesIssues) idx to row else null
             }
 
             items(indexedVisibleItems, key = { (_, item) -> item.rowKey }) { (index, row) ->
                 val qty = row.quantity
                 val rateVal = row.rate.toDoubleOrNull() ?: 0.0
                 val lineTotal = qty * rateVal
+                val rowIssues = estimateAudit.issuesByRowKey[row.rowKey].orEmpty()
+                val hasRowError = rowIssues.any { it.severity == EstimateIssueSeverity.ERROR }
+                val hasRowWarning = rowIssues.isNotEmpty() && !hasRowError
+                val rowCardBorder = when {
+                    hasRowError -> Color(0xFFDC2626).copy(alpha = 0.65f)
+                    hasRowWarning -> AkOrangeAccent.copy(alpha = 0.65f)
+                    else -> glass.cardBorder
+                }
+                val rowCardBg = when {
+                    hasRowError -> if (glass.isDark) Color(0xFFDC2626).copy(alpha = 0.08f) else Color(0xFFFEF2F2)
+                    hasRowWarning -> if (glass.isDark) AkOrangeAccent.copy(alpha = 0.08f) else Color(0xFFFFFBEB)
+                    else -> glass.cardBackground
+                }
 
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    elevation = 2.dp
+                    elevation = 2.dp,
+                    backgroundColor = rowCardBg,
+                    borderColor = rowCardBorder
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(
@@ -1346,6 +1573,7 @@ fun EstimateBuilderScreen(
                                 val qualityLabel = row.quality.ifBlank { "OEM Genuine" }
                                 Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(MaterialTheme.colorScheme.primaryContainer)
                                         .clickable {
@@ -1365,6 +1593,7 @@ fun EstimateBuilderScreen(
                                 }
                                 Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(if (row.isVor) Color(0xFF991B1B) else Color.Transparent)
                                         .border(
@@ -1400,7 +1629,7 @@ fun EstimateBuilderScreen(
                                             items[index] = row.copy(quantity = row.quantity - 1)
                                         }
                                     },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(28.dp)
                                 ) {
                                     Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Decrease", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 }
@@ -1417,7 +1646,7 @@ fun EstimateBuilderScreen(
                                         recordUndo()
                                         items[index] = row.copy(quantity = row.quantity + 1)
                                     },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(28.dp)
                                 ) {
                                     Icon(Icons.Default.AddCircleOutline, contentDescription = "Increase", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 }
@@ -1434,7 +1663,7 @@ fun EstimateBuilderScreen(
                                             )
                                         )
                                     },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(28.dp)
                                 ) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                                 }
@@ -1461,9 +1690,142 @@ fun EstimateBuilderScreen(
                                             }
                                         }
                                     },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
                                 ) {
                                     Icon(Icons.Default.DeleteOutline, contentDescription = "Remove", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+
+                        if (rowIssues.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (hasRowError) {
+                                            Color(0xFFDC2626).copy(alpha = if (glass.isDark) 0.18f else 0.08f)
+                                        } else {
+                                            AkOrangeAccent.copy(alpha = if (glass.isDark) 0.18f else 0.10f)
+                                        }
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .testTag("estimate_row_issues_$index"),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    items(rowIssues) { issue ->
+                                        val pillColor = when {
+                                            issue.severity == EstimateIssueSeverity.ERROR -> Color(0xFFDC2626)
+                                            issue.isDuplicateIssue -> AkOrangeAccent
+                                            else -> Color(0xFFD97706)
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(pillColor)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = issue.badgeLabel,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color.White,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                rowIssues.forEach { issue ->
+                                    Text(
+                                        text = "• ${issue.detail}",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (issue.severity == EstimateIssueSeverity.ERROR) {
+                                            if (glass.isDark) Color(0xFFFCA5A5) else Color(0xFF991B1B)
+                                        } else {
+                                            if (glass.isDark) Color(0xFFFDBA74) else Color(0xFF9A3412)
+                                        }
+                                    )
+                                }
+                                val quickFixes = rowIssues.filter {
+                                    it.suggestedName != null || it.suggestedOem != null || it.suggestedRate != null
+                                }
+                                if (quickFixes.isNotEmpty() || (rowIssues.any { it.isDuplicateIssue } && mergeableDuplicateCount > 0)) {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        quickFixes.forEach { fixIssue ->
+                                            fixIssue.suggestedName?.let { sName ->
+                                                item(key = "fix_name_${row.rowKey}_$sName") {
+                                                    FilledTonalButton(
+                                                        onClick = {
+                                                            recordUndo()
+                                                            items[index] = row.copy(partName = sName)
+                                                        },
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                        modifier = Modifier.minimumInteractiveComponentSize().height(30.dp)
+                                                    ) {
+                                                        Text("Use \"$sName\"", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                            fixIssue.suggestedOem?.let { sOem ->
+                                                item(key = "fix_oem_${row.rowKey}_$sOem") {
+                                                    FilledTonalButton(
+                                                        onClick = {
+                                                            recordUndo()
+                                                            items[index] = row.copy(oemNumber = sOem)
+                                                        },
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                        modifier = Modifier.minimumInteractiveComponentSize().height(30.dp)
+                                                    ) {
+                                                        Text("Use OEM $sOem", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                            fixIssue.suggestedRate?.let { sRate ->
+                                                item(key = "fix_rate_${row.rowKey}_$sRate") {
+                                                    FilledTonalButton(
+                                                        onClick = {
+                                                            recordUndo()
+                                                            items[index] = row.copy(rate = sRate)
+                                                        },
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                        modifier = Modifier.minimumInteractiveComponentSize().height(30.dp)
+                                                    ) {
+                                                        Text("Use ₹$sRate", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (rowIssues.any { it.isDuplicateIssue } && mergeableDuplicateCount > 0) {
+                                            item(key = "fix_merge_${row.rowKey}") {
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        recordUndo()
+                                                        val (merged, collapsed) = EstimateDraftHelper.mergeExistingDuplicates(items.toList())
+                                                        items.clear()
+                                                        items.addAll(merged)
+                                                        Toast.makeText(context, "Merged $collapsed duplicate row(s)", Toast.LENGTH_SHORT).show()
+                                                    },
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier.minimumInteractiveComponentSize().height(30.dp)
+                                                ) {
+                                                    Text("Merge Duplicate", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1523,7 +1885,7 @@ fun EstimateBuilderScreen(
                                                 recordUndo()
                                                 items[index] = row.copy(rate = "")
                                             },
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.minimumInteractiveComponentSize().size(24.dp)
                                         ) {
                                             Icon(Icons.Default.Clear, contentDescription = "Clear Rate", modifier = Modifier.size(14.dp))
                                         }
@@ -1793,8 +2155,8 @@ fun EstimateBuilderScreen(
                             return@Button
                         }
 
-                        val finalEstId = if (isEditingExisting) {
-                            estimateNumber.trim().ifEmpty { estimateId ?: computeUniqueEstimateNumber(currentVehicle.registrationNumber) }
+                        val finalEstId = if (isEditingExisting && !estimateId.isNullOrBlank()) {
+                            estimateId
                         } else {
                             val typed = estimateNumber.trim()
                             val duplicateExists = existingEstimates.any { it.id.equals(typed, ignoreCase = true) }
@@ -1806,10 +2168,11 @@ fun EstimateBuilderScreen(
                                 typed
                             }
                         }
+                        val displayEstNumber = estimateNumber.trim().ifEmpty { finalEstId }
 
                         val estimate = Estimate(
                             id = finalEstId,
-                            estimateNumber = finalEstId,
+                            estimateNumber = displayEstNumber,
                             vehicleId = currentVehicle.id,
                             registrationNumber = currentVehicle.registrationNumber,
                             makeAndModel = "${currentVehicle.make} ${currentVehicle.model}",
@@ -1827,18 +2190,7 @@ fun EstimateBuilderScreen(
                             internalRemarks = remarks.trim()
                         )
 
-                        val estimateItems = items.map {
-                            val rateVal = it.rate.toDoubleOrNull() ?: 0.0
-                            EstimateItem(
-                                estimateId = estimate.id,
-                                vehicleId = currentVehicle.id,
-                                partName = it.partName.ifEmpty { "Spare Part" }.trim(),
-                                oemNumber = it.oemNumber.ifEmpty { "OEM Genuine" }.trim(),
-                                quantity = it.quantity,
-                                purchasePrice = rateVal,
-                                sellingPrice = rateVal
-                            )
-                        }
+                        val estimateItems = buildEstimateItemsSnapshot(estimate.id, currentVehicle.id)
 
                         viewModel.saveEstimate(
                             estimate = estimate,
@@ -2047,6 +2399,7 @@ fun EstimateBuilderScreen(
                         recordUndo()
                         items.clear()
                         showMissingRateOnly = false
+                        showIssuesOnly = false
                         showClearAllDialog = false
                         Toast.makeText(context, "Cleared parts list (tap Undo to restore)", Toast.LENGTH_SHORT).show()
                     },
@@ -2241,31 +2594,75 @@ fun EstimateBuilderScreen(
                                         },
                                     elevation = 1.dp
                                 ) {
-                                    Row(
+                                    val chosenRate = if (part.defaultSellingPrice > 0) part.defaultSellingPrice else part.defaultPurchasePrice
+                                    val pickerIssues = EstimateDraftHelper.previewDraftPartIssues(
+                                        partName = part.partName,
+                                        oemNumber = part.oemPartNumber,
+                                        rateStr = formatCleanNumber(chosenRate),
+                                        existingRows = items.toList(),
+                                        vehicleMake = currentVehicle?.make.orEmpty(),
+                                        vehicleModel = currentVehicle?.model.orEmpty(),
+                                        oemParts = oemParts
+                                    )
+                                    val isInEstimate = pickerIssues.any { it.isDuplicateIssue }
+                                    val isVehicleMismatch = currentVehicle != null &&
+                                        !EstimateDraftHelper.isCatalogPartMatchingVehicle(part, currentVehicle.make, currentVehicle.model)
+                                    Column(
                                         modifier = Modifier.padding(10.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        if (part.imageUri.isNotBlank()) {
-                                            AsyncImage(
-                                                model = part.imageUri,
-                                                contentDescription = part.partName,
-                                                modifier = Modifier
-                                                    .size(42.dp)
-                                                    .clip(RoundedCornerShape(8.dp)),
-                                                contentScale = ContentScale.Crop
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (part.imageUri.isNotBlank()) {
+                                                AsyncImage(
+                                                    model = part.imageUri,
+                                                    contentDescription = part.partName,
+                                                    modifier = Modifier
+                                                        .size(42.dp)
+                                                        .clip(RoundedCornerShape(8.dp)),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(part.partName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                Text("OEM: ${part.oemPartNumber} • ${part.vehicleMake} ${part.vehicleModel}", fontSize = 11.sp, color = glass.subtleText)
+                                            }
+                                            Text(
+                                                text = PdfGenerator.formatInr(chosenRate),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = AkPurplePrimary
                                             )
                                         }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(part.partName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                            Text("OEM: ${part.oemPartNumber} • ${part.vehicleMake} ${part.vehicleModel}", fontSize = 11.sp, color = glass.subtleText)
+                                        if (isInEstimate || isVehicleMismatch) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (isInEstimate) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .background(AkOrangeAccent)
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text("ALREADY IN ESTIMATE (MERGES QTY)", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.White)
+                                                    }
+                                                }
+                                                if (isVehicleMismatch) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .background(Color(0xFFDC2626))
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text("OTHER CAR: ${part.vehicleMake} ${part.vehicleModel}".trim(), fontSize = 9.sp, fontWeight = FontWeight.Black, color = Color.White)
+                                                    }
+                                                }
+                                            }
                                         }
-                                        Text(
-                                            text = PdfGenerator.formatInr(if (part.defaultSellingPrice > 0) part.defaultSellingPrice else part.defaultPurchasePrice),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Black,
-                                            color = AkPurplePrimary
-                                        )
                                     }
                                 }
                             }
@@ -2293,7 +2690,9 @@ fun EstimateBuilderScreen(
             },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedTextField(
@@ -2315,6 +2714,46 @@ fun EstimateBuilderScreen(
                         shape = RoundedCornerShape(10.dp),
                         singleLine = true
                     )
+
+                    val draftIssues = remember(manualName, manualOem, manualRate, items.toList(), currentVehicle, oemParts) {
+                        EstimateDraftHelper.previewDraftPartIssues(
+                            partName = manualName,
+                            oemNumber = manualOem,
+                            rateStr = manualRate,
+                            existingRows = items.toList(),
+                            vehicleMake = currentVehicle?.make.orEmpty(),
+                            vehicleModel = currentVehicle?.model.orEmpty(),
+                            oemParts = oemParts
+                        )
+                    }
+                    if (draftIssues.isNotEmpty()) {
+                        val hasCritical = draftIssues.any { it.severity == EstimateIssueSeverity.ERROR }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("manual_part_audit_warning"),
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (hasCritical) Color(0xFFDC2626).copy(alpha = 0.12f) else AkOrangeAccent.copy(alpha = 0.14f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (hasCritical) Color(0xFFDC2626).copy(alpha = 0.6f) else AkOrangeAccent.copy(alpha = 0.6f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                draftIssues.forEach { issue ->
+                                    Text(
+                                        text = "${issue.badgeLabel}: ${issue.detail}",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (issue.severity == EstimateIssueSeverity.ERROR) Color(0xFFDC2626) else Color(0xFFB45309)
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Part Quality:", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -2340,7 +2779,7 @@ fun EstimateBuilderScreen(
                         ) {
                             IconButton(
                                 onClick = { if (manualQty > 1) manualQty-- },
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.minimumInteractiveComponentSize().size(34.dp)
                             ) {
                                 Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Decrease Qty", tint = MaterialTheme.colorScheme.primary)
                             }
@@ -2352,7 +2791,7 @@ fun EstimateBuilderScreen(
                             )
                             IconButton(
                                 onClick = { manualQty++ },
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.minimumInteractiveComponentSize().size(34.dp)
                             ) {
                                 Icon(Icons.Default.AddCircleOutline, contentDescription = "Increase Qty", tint = MaterialTheme.colorScheme.primary)
                             }

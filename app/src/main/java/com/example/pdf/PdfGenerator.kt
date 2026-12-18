@@ -566,8 +566,11 @@ object PdfGenerator {
             y += 16f
         }
 
-        val grandTotal = partsTotal + estimate.labourCharges + estimate.dentingCharges +
-            estimate.paintingCharges + estimate.mechanicalCharges + estimate.otherCharges - estimate.discount
+        val grandTotal = (
+            partsTotal + estimate.labourCharges + estimate.dentingCharges +
+                estimate.paintingCharges + estimate.mechanicalCharges + estimate.otherCharges -
+                estimate.discount
+            ).coerceAtLeast(0.0)
 
         val summaryTop = y
         // Left Side: Amount in Words + Remarks

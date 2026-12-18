@@ -38,6 +38,8 @@ import com.example.util.BarcodeScannerHelper
 import com.example.util.BarcodeWorkflowHelper
 import com.example.util.EstimateDraftHelper
 import com.example.util.EstimateDraftSnapshot
+import com.example.util.EstimateIssueType
+import com.example.util.PartsDocumentHelper
 import com.example.util.SinglePriceEstimateRow
 import com.example.util.SplitPurchaseOrderHelper
 import com.example.util.WhatsAppHelper
@@ -54,6 +56,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import java.io.File
 import java.io.OutputStream
+import java.util.zip.ZipFile
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -1996,6 +1999,215 @@ class ExampleRobolectricTest {
     assertEquals("com.aistudio.akmotors.amrv27", BuildConfig.APPLICATION_ID)
     assertTrue("Expected versionCode >= 16 for smooth updates, got ${BuildConfig.VERSION_CODE}", BuildConfig.VERSION_CODE >= 16)
     assertEquals("7.0", BuildConfig.VERSION_NAME)
+  }
+
+  @Test
+  fun `estimate audit detects duplicate variants, rate conflicts, car mismatch, and oem mismatches while keeping sides distinct`() {
+    val catalog = listOf(
+      OemPart(
+        id = 1L,
+        vehicleMake = "Maruti",
+        vehicleModel = "Swift",
+        partName = "Front Bumper",
+        oemPartNumber = "71711M74L00",
+        category = "Front Bumper",
+        defaultPurchasePrice = 4200.0,
+        defaultSellingPrice = 5000.0
+      ),
+      OemPart(
+        id = 2L,
+        vehicleMake = "Hyundai",
+        vehicleModel = "Creta",
+        partName = "Radiator Condenser",
+        oemPartNumber = "97606-M1000",
+        category = "Condenser",
+        defaultPurchasePrice = 6000.0,
+        defaultSellingPrice = 7200.0
+      )
+    )
+
+    val rowDup1 = SinglePriceEstimateRow(
+      rowKey = 101L,
+      partName = "Front-Bumper",
+      oemNumber = "71711-M74L00",
+      quantity = 1,
+      rate = "5000"
+    )
+    val rowDup2 = SinglePriceEstimateRow(
+      rowKey = 102L,
+      partName = "Front Bumper",
+      oemNumber = "71711M74L00",
+      quantity = 1,
+      rate = "5800"
+    )
+    val rowLh = SinglePriceEstimateRow(
+      rowKey = 103L,
+      partName = "Headlamp Assembly LH",
+      oemNumber = "35320M74L00",
+      quantity = 1,
+      rate = "3200"
+    )
+    val rowRh = SinglePriceEstimateRow(
+      rowKey = 104L,
+      partName = "Headlamp Assembly RH",
+      oemNumber = "35120M74L00",
+      quantity = 1,
+      rate = "3200"
+    )
+    val rowCarAndNameMismatch = SinglePriceEstimateRow(
+      rowKey = 105L,
+      partName = "Tail Lamp Rear",
+      oemNumber = "97606M1000",
+      quantity = 1,
+      rate = "7200"
+    )
+    val rowCatalogPriceMismatch = SinglePriceEstimateRow(
+      rowKey = 106L,
+      partName = "Front Grille Hyundai Creta",
+      oemNumber = "71711M74L00",
+      quantity = 1,
+      rate = "9500"
+    )
+
+    val audit = EstimateDraftHelper.auditEstimateRows(
+      rows = listOf(rowDup1, rowDup2, rowLh, rowRh, rowCarAndNameMismatch, rowCatalogPriceMismatch),
+      vehicleMake = "Maruti",
+      vehicleModel = "Swift",
+      oemParts = catalog
+    )
+
+    // Duplicates + conflicting rates flagged on duplicate rows
+    assertTrue(rowDup1.rowKey in audit.duplicateRowKeys)
+    assertTrue(rowDup2.rowKey in audit.duplicateRowKeys)
+    assertTrue(audit.issuesByRowKey[rowDup1.rowKey].orEmpty().any { it.type == EstimateIssueType.RATE_CONFLICT })
+
+    // LH and RH must remain distinct (neither is duplicate nor mismatch)
+    assertFalse(rowLh.rowKey in audit.issueRowKeys)
+    assertFalse(rowRh.rowKey in audit.issueRowKeys)
+
+    // Row 105: Creta OEM in Swift estimate + Tail Lamp name vs Radiator Condenser catalog entry
+    val issues105 = audit.issuesByRowKey[rowCarAndNameMismatch.rowKey].orEmpty()
+    assertTrue(issues105.any { it.type == EstimateIssueType.VEHICLE_MISMATCH })
+    val oemNameIssue105 = issues105.firstOrNull { it.type == EstimateIssueType.OEM_NAME_MISMATCH }
+    assertEquals("Radiator Condenser", oemNameIssue105?.suggestedName)
+
+    // Row 106: Embedded "Hyundai" brand mismatch + catalog price deviation on Swift OEM
+    val issues106 = audit.issuesByRowKey[rowCatalogPriceMismatch.rowKey].orEmpty()
+    assertTrue(issues106.any { it.type == EstimateIssueType.VEHICLE_MISMATCH })
+    val priceIssue106 = issues106.firstOrNull { it.type == EstimateIssueType.CATALOG_PRICE_MISMATCH }
+    assertEquals("5000", priceIssue106?.suggestedRate)
+
+    // Live modal preview should flag matching duplicate and vehicle mismatch before user clicks Add
+    val modalPreview = EstimateDraftHelper.previewDraftPartIssues(
+      partName = "Radiator Condenser",
+      oemNumber = "97606-M1000",
+      rateStr = "7200",
+      existingRows = listOf(rowDup1),
+      vehicleMake = "Maruti",
+      vehicleModel = "Swift",
+      oemParts = catalog
+    )
+    assertTrue(modalPreview.any { it.type == EstimateIssueType.VEHICLE_MISMATCH })
+
+    val dupPreview = EstimateDraftHelper.previewDraftPartIssues(
+      partName = "Front Bumper",
+      oemNumber = "71711M74L00",
+      rateStr = "5000",
+      existingRows = listOf(rowDup1),
+      vehicleMake = "Maruti",
+      vehicleModel = "Swift",
+      oemParts = catalog
+    )
+    assertTrue(dupPreview.any { it.isDuplicateIssue })
+  }
+
+  @Test
+  fun `financial totals across deleted archive, excel workbook, and customer pdf clamp over-discounted totals at zero`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val itemsWithPurchaseFallback = listOf(
+      EstimateItem(
+        estimateId = "EST_TOT_1",
+        vehicleId = "VEH_1",
+        partName = "Front Fender",
+        oemNumber = "OEM-101",
+        quantity = 2,
+        purchasePrice = 1200.0,
+        sellingPrice = 0.0
+      )
+    )
+    val baseEstimate = Estimate(
+      id = "EST_TOT_1",
+      estimateNumber = "AKM_EST_TOT_01",
+      vehicleId = "VEH_1",
+      registrationNumber = "MH27AB1234",
+      makeAndModel = "Maruti Swift",
+      labourCharges = 600.0,
+      discount = 0.0
+    )
+
+    // Purchase price fallback works when sellingPrice == 0
+    val normalDeleted = GarageRepository.buildDeletedEstimateRecord(baseEstimate, itemsWithPurchaseFallback, deletedAt = 1000L)
+    assertEquals(3000.0, normalDeleted.grandTotal, 0.01)
+
+    // Discount exceeding subtotal clamps cleanly at 0.0 instead of negative
+    val overDiscountEstimate = baseEstimate.copy(discount = 5000.0)
+    val clampedDeleted = GarageRepository.buildDeletedEstimateRecord(overDiscountEstimate, itemsWithPurchaseFallback, deletedAt = 2000L)
+    assertEquals(0.0, clampedDeleted.grandTotal, 0.01)
+
+    val xlsxFile = File(context.cacheDir, "test_clamped_total.xlsx")
+    try {
+      PartsDocumentHelper.writeEstimateWorkbook(xlsxFile, overDiscountEstimate, itemsWithPurchaseFallback)
+      assertTrue(xlsxFile.exists() && xlsxFile.length() > 0L)
+      val sheetXml = ZipFile(xlsxFile).use { zip ->
+        zip.getInputStream(zip.getEntry("xl/worksheets/sheet1.xml")).bufferedReader().readText()
+      }
+      assertTrue("Expected GRAND ESTIMATE TOTAL row in Excel XML", sheetXml.contains("GRAND ESTIMATE TOTAL"))
+      assertFalse("Excel total must never contain negative grand total", sheetXml.contains("<v>-2000.0</v>"))
+      assertTrue("Excel grand total should clamp to 0.0", sheetXml.contains("<v>0.0</v>"))
+    } finally {
+      xlsxFile.delete()
+    }
+  }
+
+  @Test
+  @Config(shadows = [ShadowTestPdfDocument::class])
+  fun `customer pdf generates cleanly when discount exceeds total`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val est = Estimate(
+      id = "EST_PDF_ZERO",
+      estimateNumber = "AKM_EST_ZERO",
+      vehicleId = "VEH_1",
+      registrationNumber = "MH27AB0001",
+      makeAndModel = "Tata Nexon",
+      labourCharges = 500.0,
+      discount = 2500.0
+    )
+    val items = listOf(
+      EstimateItem(
+        estimateId = est.id,
+        vehicleId = est.vehicleId,
+        partName = "Wiper Blade",
+        oemNumber = "WIP-01",
+        quantity = 1,
+        purchasePrice = 400.0,
+        sellingPrice = 400.0
+      )
+    )
+    val pdf = PdfGenerator.generateCustomerEstimatePdf(context, est, items)
+    try {
+      assertTrue(pdf.exists() && pdf.length() > 0L)
+      assertTrue(ShadowTestPdfDocument.lastFinishedPages >= 1)
+    } finally {
+      pdf.delete()
+    }
+  }
+
+  @Test
+  fun `single table line parser recovers unit rate from line total when rate column is zero`() {
+    val parsed = PartsDocumentHelper.parseSingleTableLine("1 Front Fog Lamp 71711M74L00 2 0 3600")
+    assertTrue(parsed != null)
+    assertEquals(2, parsed!!.quantity)
+    assertEquals(1800.0, parsed.rate, 0.01)
   }
 
   @Implements(PdfDocument::class)

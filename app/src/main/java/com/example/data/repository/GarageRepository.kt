@@ -1780,7 +1780,10 @@ class GarageRepository(
             items: List<EstimateItem>,
             deletedAt: Long = System.currentTimeMillis()
         ): DeletedEstimateRecord {
-            val partsSubtotal = items.sumOf { it.quantity * it.sellingPrice }
+            val partsSubtotal = items.sumOf {
+                val effectiveRate = if (it.sellingPrice > 0.0) it.sellingPrice else it.purchasePrice
+                it.quantity * effectiveRate
+            }
             val grandTotal = (
                 partsSubtotal +
                     estimate.labourCharges +

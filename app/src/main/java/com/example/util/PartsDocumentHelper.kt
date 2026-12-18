@@ -919,10 +919,10 @@ object PartsDocumentHelper {
                 val rCandidate = trailingNumbers[1]
                 val totalCandidate = trailingNumbers[2]
                 qty = qCandidate
-                rate = if (abs(qCandidate * rCandidate - totalCandidate) <= maxOf(5.0, totalCandidate * 0.02)) {
-                    rCandidate
-                } else {
-                    rCandidate
+                rate = when {
+                    abs(qCandidate * rCandidate - totalCandidate) <= maxOf(5.0, totalCandidate * 0.02) -> rCandidate
+                    rCandidate <= 0.0 && totalCandidate > 0.0 && qCandidate > 0 -> totalCandidate / qCandidate.toDouble()
+                    else -> rCandidate
                 }
             }
         }
@@ -1229,7 +1229,7 @@ object PartsDocumentHelper {
 
         val workshopTotal = estimate.labourCharges + estimate.dentingCharges +
                 estimate.paintingCharges + estimate.mechanicalCharges + estimate.otherCharges
-        val grandTotal = partsTotal + workshopTotal - estimate.discount
+        val grandTotal = (partsTotal + workshopTotal - estimate.discount).coerceAtLeast(0.0)
 
         rows.add(emptyList())
         rows.add(listOf(ExcelCell.Text(""), ExcelCell.Text("Spare Parts Subtotal", styleIndex = 1), ExcelCell.Text(""), ExcelCell.Text(""), ExcelCell.Text(""), ExcelCell.Num(partsTotal, styleIndex = 4)))

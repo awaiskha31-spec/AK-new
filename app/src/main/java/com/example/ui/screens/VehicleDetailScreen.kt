@@ -555,18 +555,21 @@ fun VehicleDetailScreen(
                         onClick = {
                             val isReady = currentVehicle.repairStatus.equals("Ready for Delivery", ignoreCase = true) ||
                                 currentVehicle.repairStatus.equals("Repair Completed", ignoreCase = true)
-                            val latestEst = estimates.firstOrNull()
-                            val estWorkshop = latestEst?.let {
-                                it.labourCharges + it.dentingCharges + it.paintingCharges +
-                                    it.mechanicalCharges + it.otherCharges - it.discount
-                            } ?: 0.0
-                            val estParts = requirements.sumOf {
+                            val reqFallbackParts = requirements.sumOf {
                                 val unit = if (it.sellingPrice > 0) it.sellingPrice else it.purchasePrice
                                 unit * it.requiredQuantity
                             }
-                            val pendingBal = if (latestEst != null) {
-                                ((estParts + estWorkshop) - totalPaymentsAmount).coerceAtLeast(0.0)
-                            } else 0.0
+                            val fallbackWorkshop = estimates.firstOrNull()?.let {
+                                it.labourCharges + it.dentingCharges + it.paintingCharges +
+                                    it.mechanicalCharges + it.otherCharges - it.discount
+                            } ?: 0.0
+                            val effectiveBillTotal = when {
+                                defaultCombinedBillTotal > 0.0 -> defaultCombinedBillTotal
+                                estimates.isNotEmpty() || expenses.isNotEmpty() || usedParts.isNotEmpty() ->
+                                    (reqFallbackParts + fallbackWorkshop + totalExpensesAmount + totalUsedPartsAmount).coerceAtLeast(0.0)
+                                else -> 0.0
+                            }
+                            val pendingBal = (effectiveBillTotal - totalPaymentsAmount).coerceAtLeast(0.0)
                             val msg = WhatsAppHelper.buildVehicleDeliveryStatusMessage(
                                 vehicle = currentVehicle,
                                 isReadyForDelivery = isReady,
